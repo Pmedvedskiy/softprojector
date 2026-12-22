@@ -61,6 +61,7 @@ enum PresentationType
 class SoftProjector : public QMainWindow
 {
     Q_OBJECT
+    friend class AppTest; // tests/app saves and opens schedules without the file dialogs
 
 public:
     SoftProjector(QWidget *parent = 0);

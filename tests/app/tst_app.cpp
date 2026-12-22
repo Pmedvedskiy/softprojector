@@ -43,6 +43,8 @@ private slots:
     void backgroundIsNotCovered();
     void colorBehindVersesStaysWithVerses();
 
+    void scheduleKeepsEveryName();
+
 private:
     QTemporaryDir dir;
 };
@@ -118,6 +120,72 @@ void AppTest::colorBehindVersesStaysWithVerses()
     Stanza stanza = Stanza();
     stanza.stanza = "Amazing grace";
     QCOMPARE(generator.generateSongImage(stanza, song).toImage().pixelColor(0, 0).alpha(), 0);
+}
+
+// A name with an apostrophe or a percent sign must come back from the file, both
+// when the file is new and when an item is added to a file that exists.
+void AppTest::scheduleKeepsEveryName()
+{
+    const QString path = dir.filePath("service.spsc");
+    const auto song = [](const QString &title) {
+        Song s;
+        s.title = title;
+        s.songText = "Verse 1\n" + title;
+        return s;
+    };
+    const auto names = [](const QList<Schedule> &items) {
+        QStringList all;
+        for (const Schedule &item : items)
+            all << item.stype + ": " + item.name;
+        return all;
+    };
+
+    QStringList saved;
+    {
+        SoftProjector window;
+        window.schedule_file_path = path;
+
+        Song first = song("Amazing Grace");
+        Song second = song("I'll Fly Away");
+        Song third = song("100%3 '%1' Yours");
+        BibleHistory verse;
+        verse.verseIds = "B001C001V001";
+        verse.caption = "John's Gospel 1:1";
+        SlideShow pictures;
+        pictures.name = "Children's choir";
+        VideoInfo video;
+        video.fileName = "Pastor's greeting.mp4";
+        window.addToShcedule(first);
+        window.addToShcedule(second);
+        window.addToShcedule(third);
+        window.addToShcedule(verse);
+        window.addToShcedule(pictures);
+        window.addToShcedule(video);
+        window.saveSchedule(true);
+
+        Song later = song("Jesus' Blood");
+        Announcement note;
+        note.title = "Women's meeting";
+        window.addToShcedule(later);
+        window.addToShcedule(note);
+        window.saveSchedule(false);
+
+        saved = names(window.schedule);
+        QCOMPARE(saved.count(), 8);
+    }
+
+    SoftProjector window;
+    window.schedule_file_path = path;
+    window.openSchedule();
+    QCOMPARE(names(window.schedule), saved);
+    QCOMPARE(window.schedule.at(0).song.title, QString("Amazing Grace"));
+    QCOMPARE(window.schedule.at(1).song.title, QString("I'll Fly Away"));
+    QCOMPARE(window.schedule.at(2).song.title, QString("100%3 '%1' Yours"));
+    QCOMPARE(window.schedule.at(3).bible.verseIds, QString("B001C001V001"));
+    QCOMPARE(window.schedule.at(4).slideshow.name, QString("Children's choir"));
+    QCOMPARE(window.schedule.at(5).media.fileName, QString("Pastor's greeting.mp4"));
+    QCOMPARE(window.schedule.at(6).song.title, QString("Jesus' Blood"));
+    QCOMPARE(window.schedule.at(7).announce.title, QString("Women's meeting"));
 }
 
 QTEST_MAIN(AppTest)
