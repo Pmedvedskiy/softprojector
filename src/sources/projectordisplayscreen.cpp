@@ -278,7 +278,7 @@ void ProjectorDisplayScreen::showEvent(QShowEvent *event)
     // first time it opens, which briefly blanks the other monitor on PCs whose
     // monitors run at different refresh rates. nativeEvent() makes the window
     // larger by the border, so the frame lies off the picture.
-    // Set at every show, because setWindowFlags() replaces the native window.
+    // Set at every show, because the native window can be a new one.
     QWindow *w = windowHandle();
     auto *ww = w ? w->nativeInterface<QNativeInterface::Private::QWindowsWindow>() : nullptr;
     if(!ww)
@@ -287,9 +287,17 @@ void ProjectorDisplayScreen::showEvent(QShowEvent *event)
     if(!isFullScreen())
         return;
 
+    // After setWindowFlags() on an open display Qt still counts the window as
+    // full screen, but has given it the style of a normal window with a title
+    // bar. Put back the style Qt uses for full screen.
+    const HWND hwnd = reinterpret_cast<HWND>(w->winId());
+    const LONG_PTR style = GetWindowLongPtrW(hwnd, GWL_STYLE);
+    if((style & WS_CAPTION) != WS_BORDER)
+        SetWindowLongPtrW(hwnd, GWL_STYLE, (style & (WS_VISIBLE | WS_SYSMENU))
+                          | WS_POPUP | WS_BORDER | WS_CLIPCHILDREN | WS_CLIPSIBLINGS);
+
     // Qt made the window full screen before this event, without the border.
     // Ask for the monitor again; nativeEvent() grows the request by the border.
-    const HWND hwnd = reinterpret_cast<HWND>(w->winId());
     MONITORINFO mi = {};
     mi.cbSize = sizeof(mi);
     if(GetMonitorInfoW(MonitorFromWindow(hwnd, MONITOR_DEFAULTTONEAREST), &mi))

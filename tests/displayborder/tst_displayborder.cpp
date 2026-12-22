@@ -118,7 +118,8 @@ void DisplayBorderTest::borderStaysOutsideTheMonitor()
     check(screen, "hidden and shown");
     if (QTest::currentTestFailed()) return;
 
-    // Changing "always on top" in Settings gives the widget a new native window.
+    // Changing "always on top" in Settings while the display is open makes Qt
+    // give the window its title bar back.
     screen->setWindowFlags(Qt::WindowStaysOnTopHint);
     screen->setGeometry(monitor);
     screen->showFullScreen();
@@ -138,7 +139,7 @@ void DisplayBorderTest::check(ProjectorDisplayScreen *screen, const char *action
         QTRY_COMPARE(screen->size(), QGuiApplication::primaryScreen()->size());
 
 #ifdef Q_OS_WIN
-    // Read anew every time: setWindowFlags() replaces the native window.
+    // Read anew every time: the native window may have been replaced.
     const HWND hwnd = reinterpret_cast<HWND>(screen->winId());
     const QRect monitor = monitorRect(hwnd);
     qInfo().nospace() << action << ": style 0x" << Qt::hex
