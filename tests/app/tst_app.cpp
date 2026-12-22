@@ -3,14 +3,9 @@
 
 #include <QtTest>
 #include <QtSql>
-#include <QComboBox>
-#include <QLineEdit>
-#include <QListWidget>
-#include <QPushButton>
 #include <QTemporaryDir>
 
 #include <cstring>
-#include <memory>
 #include <new>
 
 // main.cpp creates the database tables; take them from there.
@@ -37,7 +32,6 @@ class AppTest : public QObject
 
 private slots:
     void initTestCase();
-    void init();
 
     void backgroundIsNotCovered_data();
     void backgroundIsNotCovered();
@@ -55,12 +49,6 @@ void AppTest::initTestCase()
 {
     QVERIFY(dir.isValid());
     QVERIFY(::connect(dir.path() + QDir::separator()));
-}
-
-void AppTest::init()
-{
-    for (const QString &table : {"BibleVersions", "BibleBooks", "BibleVerse", "Settings"})
-        run("DELETE FROM " + table);
 }
 
 // The picture of the text is laid over the background, so its empty parts must
