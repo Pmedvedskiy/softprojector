@@ -357,8 +357,9 @@ void MediaWidget::removeFromLibrary()
     if(cm>=0)
     {
         QSqlQuery sq;
-        sq.prepare("DELETE FROM Media WHERE rowid = ?");
+        sq.prepare("DELETE FROM Media WHERE rowid = ? AND short_path = ?");
         sq.addBindValue(mediaFileIds.takeAt(cm));
+        sq.addBindValue(mediaFileNames.at(cm));
         sq.exec();
         mediaFilePaths.removeAt(cm);
         mediaFileNames.removeAt(cm);

@@ -2653,7 +2653,7 @@ void SoftProjector::openSchedule(const QString &path)
                     if(stype == "bible")
                     {
                         BibleHistory bib;
-                        openScheduleItem(sqsc,scid,bib);
+                        damaged |= !openScheduleItem(sqsc,scid,bib);
                         Schedule sc(bib);
                         sc.name = name;
                         sc.scid = scid;
@@ -2662,7 +2662,7 @@ void SoftProjector::openSchedule(const QString &path)
                     else if(stype == "song")
                     {
                         Song song;
-                        openScheduleItem(sqsc,scid,song);
+                        damaged |= !openScheduleItem(sqsc,scid,song);
                         Schedule sc(song);
                         sc.name = name;
                         sc.scid = scid;
@@ -2671,7 +2671,7 @@ void SoftProjector::openSchedule(const QString &path)
                     else if(stype == "slideshow")
                     {
                         SlideShow ss;
-                        openScheduleItem(sqsc,scid,ss);
+                        damaged |= !openScheduleItem(sqsc,scid,ss);
                         Schedule sc(ss);
                         sc.name = name;
                         sc.scid = scid;
@@ -2680,7 +2680,7 @@ void SoftProjector::openSchedule(const QString &path)
                     else if(stype == "media")
                     {
                         VideoInfo vi;
-                        openScheduleItem(sqsc,scid,vi);
+                        damaged |= !openScheduleItem(sqsc,scid,vi);
                         Schedule sc(vi);
                         sc.name = name;
                         sc.scid = scid;
@@ -2689,13 +2689,12 @@ void SoftProjector::openSchedule(const QString &path)
                     else if(stype == "announce")
                     {
                         Announcement announce;
-                        openScheduleItem(sqsc,scid,announce);
+                        damaged |= !openScheduleItem(sqsc,scid,announce);
                         Schedule sc(announce);
                         sc.name = name;
                         sc.scid = scid;
                         items.append(sc);
                     }
-                    damaged |= sqsc.lastError().isValid();
                 }
                 opened = !damaged && !sq.lastError().isValid();
             }
@@ -2724,16 +2723,18 @@ void SoftProjector::openSchedule(const QString &path)
     }
 }
 
-void SoftProjector::openScheduleItem(QSqlQuery &q, const int scid, BibleHistory &b)
+// Reads the details of a schedule item. Returns false when the file is damaged.
+bool SoftProjector::openScheduleItem(QSqlQuery &q, const int scid, BibleHistory &b)
 {
     q.exec("SELECT verseIds, caption, captionLong FROM bible WHERE scid = " + QString::number(scid));
     q.first();
     b.verseIds = q.value(0).toString();
     b.caption = q.value(1).toString();
     b.captionLong = q.value(2).toString();
+    return !q.lastError().isValid();
 }
 
-void SoftProjector::openScheduleItem(QSqlQuery &q, const int scid, Song &s)
+bool SoftProjector::openScheduleItem(QSqlQuery &q, const int scid, Song &s)
 {
     q.exec("SELECT * FROM song WHERE scid = " + QString::number(scid));
     q.first();
@@ -2761,15 +2762,17 @@ void SoftProjector::openScheduleItem(QSqlQuery &q, const int scid, Song &s)
     s.useBackground = r.field("useBack").value().toBool();
     s.background.loadFromData(r.field("backImage").value().toByteArray());
     s.backgroundName = r.field("backName").value().toString();
+    return !q.lastError().isValid();
 }
 
-void SoftProjector::openScheduleItem(QSqlQuery &q, const int scid, SlideShow &s)
+bool SoftProjector::openScheduleItem(QSqlQuery &q, const int scid, SlideShow &s)
 {
     q.exec("SELECT ssid, name, info FROM slideshow WHERE scid = " + QString::number(scid));
     q.first();
     s.slideShowId = q.value(0).toInt();
     s.name = q.value(1).toString();
     s.info = q.value(2).toString();
+    const bool read = !q.lastError().isValid(); // the next query clears it
 
     q.exec("SELECT sid, name, path, porder, image, imageSmall, imagePreview FROM slides WHERE scid = " + QString::number(scid));
     while(q.next())
@@ -2784,18 +2787,20 @@ void SoftProjector::openScheduleItem(QSqlQuery &q, const int scid, SlideShow &s)
         si.imagePreview.loadFromData(q.value(6).toByteArray());
         s.slides.append(si);
     }
+    return read && !q.lastError().isValid();
 }
 
-void SoftProjector::openScheduleItem(QSqlQuery &q, const int scid, VideoInfo &v)
+bool SoftProjector::openScheduleItem(QSqlQuery &q, const int scid, VideoInfo &v)
 {
     q.exec("SELECT name, path, aRatio FROM media WHERE scid = " + QString::number(scid));
     q.first();
     v.fileName = q.value(0).toString();
     v.filePath = q.value(1).toString();
     v.aspectRatio = q.value(2).toInt();
+    return !q.lastError().isValid();
 }
 
-void SoftProjector::openScheduleItem(QSqlQuery &q, const int scid, Announcement &a)
+bool SoftProjector::openScheduleItem(QSqlQuery &q, const int scid, Announcement &a)
 {
     q.exec("SELECT aId, title, aText, usePrivate, useAuto, loop, slideTimer, font, color, useBack, "
            "backImage, backPath, alignV, alignH FROM announce WHERE scid = " + QString::number(scid));
@@ -2814,4 +2819,5 @@ void SoftProjector::openScheduleItem(QSqlQuery &q, const int scid, Announcement 
     a.backgroundPath = q.value(11).toString();
     a.alignmentV = q.value(12).toInt();
     a.alignmentH = q.value(13).toInt();
+    return !q.lastError().isValid();
 }

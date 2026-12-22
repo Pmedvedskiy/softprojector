@@ -245,11 +245,11 @@ private slots:
     void saveScheduleItemUpdate(QSqlQuery &q, int scid, const SlideShow &s);
     void saveScheduleItemUpdate(QSqlQuery &q, int scid, const VideoInfo &v);
     void saveScheduleItemUpdate(QSqlQuery &q, int scid, const Announcement &a);
-    void openScheduleItem(QSqlQuery &q, const int scid, BibleHistory &b);
-    void openScheduleItem(QSqlQuery &q, const int scid, Song &s);
-    void openScheduleItem(QSqlQuery &q, const int scid, SlideShow &s);
-    void openScheduleItem(QSqlQuery &q, const int scid, VideoInfo &v);
-    void openScheduleItem(QSqlQuery &q, const int scid, Announcement &a);
+    bool openScheduleItem(QSqlQuery &q, const int scid, BibleHistory &b);
+    bool openScheduleItem(QSqlQuery &q, const int scid, Song &s);
+    bool openScheduleItem(QSqlQuery &q, const int scid, SlideShow &s);
+    bool openScheduleItem(QSqlQuery &q, const int scid, VideoInfo &v);
+    bool openScheduleItem(QSqlQuery &q, const int scid, Announcement &a);
 
     void on_actionClear_triggered();
 

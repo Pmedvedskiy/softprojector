@@ -608,7 +608,7 @@ void AppTest::failedOpenKeepsTheSchedule_data()
 {
     QTest::addColumn<QString>("kind");
     QTest::addColumn<bool>("saved");
-    for (const char *kind : {"another version", "no schedule in it", "songs are missing",
+    for (const char *kind : {"another version", "no schedule in it", "songs are missing", "pictures are missing",
                              "not a schedule", "locked"}) {
         QTest::addRow("%s, list saved", kind) << kind << true;
         QTest::addRow("%s, list not saved", kind) << kind << false;
@@ -626,12 +626,14 @@ void AppTest::failedOpenKeepsTheSchedule()
         runInFile(bad, "PRAGMA user_version = 3");
     } else if (kind == "no schedule in it") {
         runInFile(bad, "PRAGMA user_version = 2");
-    } else if (kind == "songs are missing") {
+    } else if (kind == "songs are missing" || kind == "pictures are missing") {
         SoftProjector other;
         other.schedule_file_path = bad;
+        SlideShow pictures;
         addSong(other, "Lost");
+        other.addToShcedule(pictures);
         other.saveSchedule(true);
-        runInFile(bad, "DROP TABLE song");
+        runInFile(bad, kind == "songs are missing" ? "DROP TABLE song" : "DROP TABLE slideshow");
     } else {
         QFile file(bad);
         QVERIFY(file.open(QFile::WriteOnly));
@@ -749,6 +751,19 @@ void AppTest::removedMediaFileKeepsItsNamesake()
     list->setCurrentRow(0);
     media.removeFromLibrary();
     QCOMPARE(mediaLibrary(), QStringList());
+
+    // Another copy of the program replaces the last file, and SQLite gives the
+    // new one the same row number. It is not the file that is removed here.
+    dropFile(media, first);
+    dropFile(media, second);
+    MediaWidget other;
+    other.findChild<QListWidget *>("listWidgetMediaFiles")->setCurrentRow(1);
+    other.removeFromLibrary();
+    dropFile(other, dir.filePath("New.mp4"));
+    list->setCurrentRow(1);
+    media.removeFromLibrary();
+    QCOMPARE(mediaLibrary(), QStringList({first + " Greeting.mp4", dir.filePath("New.mp4") + " New.mp4"}));
+    run("DELETE FROM Media");
 }
 
 // The installer builds the .qm files from the .ts files with lrelease. Every
