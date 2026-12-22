@@ -655,8 +655,12 @@ void BibleWidget::on_history_listWidget_currentRowChanged(int currentRow)
 
 bool BibleWidget::setSelectedHistory(BibleHistory &b)
 {
-    // Returns false when the operator's Bible does not have the verses
-    return openVerses(b.verseIds.split(","));
+    // Returns false when the operator's Bible does not have the verses. Then
+    // nothing stays selected, or Go Live would project the verse opened before.
+    if(openVerses(b.verseIds.split(",")))
+        return true;
+    ui->chapter_preview_list->clearSelection();
+    return false;
 }
 
 void BibleWidget::on_history_listWidget_doubleClicked(QModelIndex index)

@@ -146,7 +146,7 @@ private slots:
     void nothingIsProjected();
     void filterIsCleared();
     void searchResultsAreEmptied();
-    void missingHistoryEntryDoesNothing();
+    void missingHistoryEntryIsNotProjected();
     void focusStaysInTheVerseList();
     void focusLeavesTheHiddenSearchResults();
     void ampersandInTheShortName();
@@ -383,7 +383,7 @@ void TranslationTest::searchResultsAreEmptied()
     QVERIFY(w.findChild<QPushButton *>("hide_result_button")->isHidden());
 }
 
-void TranslationTest::missingHistoryEntryDoesNothing()
+void TranslationTest::missingHistoryEntryIsNotProjected()
 {
     BibleWidget w; load(w, "1", "2"); open(w, "Псалтирь", 22, 1, 1);
     QSignalSpy spy(&w, &BibleWidget::goLive);
@@ -395,7 +395,8 @@ void TranslationTest::missingHistoryEntryDoesNothing()
     QVERIFY(QMetaObject::invokeMethod(&w, "on_history_listWidget_doubleClicked",
                                       Q_ARG(QModelIndex, entry)));
     QCOMPARE(where(w), QString("Псалтирь 22"));
-    QCOMPARE(selectedRows(w), QList<int>{1});
+    QCOMPARE(selectedRows(w), QList<int>{});
+    w.findChild<QPushButton *>("btnLive")->click();      // not the verse opened before
     QCOMPARE(spy.count(), 0);
 
     b.verseIds = "B019C023V001,B019C023V002";
