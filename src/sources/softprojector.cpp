@@ -1354,6 +1354,7 @@ void SoftProjector::on_actionManage_Database_triggered()
     // Reload Bibles if Bible has been deleted
     if (manageDialog->reload_bible)
     {
+        manageDialog->reload_bible = false; // the dialog is used again
         // check if Primary bible has been removed
         sq.exec("SELECT * FROM BibleVersions WHERE id = " + mySettings.bibleSets.primaryBible);
         if (!sq.first())

@@ -396,8 +396,18 @@ void TranslationTest::missingHistoryEntryIsNotProjected()
                                       Q_ARG(QModelIndex, entry)));
     QCOMPARE(where(w), QString("Псалтирь 22"));
     QCOMPARE(selectedRows(w), QList<int>{});
+    w.bible.currentIdList = QStringList{"live"};
     w.findChild<QPushButton *>("btnLive")->click();      // not the verse opened before
     QCOMPARE(spy.count(), 0);
+    QCOMPARE(w.bible.currentIdList, QStringList{"live"}); // the live panel's ids stay
+
+    button(w)->click();                                  // Bible 3 lacks it too
+    w.setSelectedHistory(b);
+    button(w)->click();                                  // KJV has it
+    QCOMPARE(where(w), QString("Revelation 1"));
+    QCOMPARE(selectedRows(w), QList<int>{0});
+    button(w)->click();
+    open(w, "Псалтирь", 22, 1, 1);
 
     b.verseIds = "B019C023V001,B019C023V002";
     QVERIFY(w.setSelectedHistory(b));

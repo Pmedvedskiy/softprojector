@@ -149,6 +149,9 @@ QList<QStringList> BibleWidget::openVerseCandidates()
     }
     if(first == -1)
     {
+        // Nothing is selected after a saved passage was not found: look for it
+        if(!missing_ids.isEmpty())
+            candidates << missing_ids;
         first = qMax(0, ui->chapter_preview_list->currentRow());
         openIds << bible.previewIdList.at(first);
     }
@@ -358,10 +361,11 @@ void BibleWidget::on_chapter_preview_list_doubleClicked(QModelIndex index)
 
 void BibleWidget::sendToProjector(bool add_to_history)
 {
-    bible.currentIdList = bible.previewIdList;
     QItemSelection selectedItems = ui->chapter_preview_list->selectionModel()->selection();
     if(selectedItems.count())
     {
+        // Only with a selection: the live panel looks up its rows in this list
+        bible.currentIdList = bible.previewIdList;
         // Get the caption string to show above the show list (right-most list)
         QString cap = QString("%1 %2").arg(ui->listBook->currentItem()->text()).arg(ui->listChapterNum->currentItem()->text());
         emit goLive(bible.verseList, cap,selectedItems);
@@ -657,8 +661,10 @@ bool BibleWidget::setSelectedHistory(BibleHistory &b)
 {
     // Returns false when the operator's Bible does not have the verses. Then
     // nothing stays selected, or Go Live would project the verse opened before.
+    missing_ids.clear();
     if(openVerses(b.verseIds.split(",")))
         return true;
+    missing_ids = b.verseIds.split(",");
     ui->chapter_preview_list->clearSelection();
     return false;
 }
