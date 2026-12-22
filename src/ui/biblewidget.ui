@@ -428,12 +428,6 @@ Results</string>
           </layout>
          </widget>
          <widget class="QWidget" name="verseColumn">
-          <property name="minimumSize">
-           <size>
-            <width>200</width>
-            <height>0</height>
-           </size>
-          </property>
           <layout class="QVBoxLayout" name="verticalLayout_4">
            <property name="spacing">
             <number>6</number>
