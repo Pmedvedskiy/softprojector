@@ -19,7 +19,12 @@
 
 #include "../3rdparty/headers/qmediaplaylist.h"
 #include "../headers/projectordisplayscreen.hpp"
+#include "../headers/displayborder.hpp"
 #include "ui_projectordisplayscreen.h"
+#ifdef Q_OS_WIN
+#include <qpa/qplatformwindow_p.h>
+#include <qt_windows.h>
+#endif
 
 
 ProjectorDisplayScreen::ProjectorDisplayScreen(QWidget *parent) :
@@ -263,6 +268,79 @@ void ProjectorDisplayScreen::videoPlaybackStateChanged(int state)
 {
     emit videoPlaybackStateChanged((QMediaPlayer::PlaybackState)state);
 }
+
+void ProjectorDisplayScreen::showEvent(QShowEvent *event)
+{
+    QWidget::showEvent(event);
+#ifdef Q_OS_WIN
+    // Keep a WS_BORDER style on the full screen display window. Without it,
+    // DWM can treat the window as an exclusive full screen application the
+    // first time it opens, which briefly blanks the other monitor on PCs whose
+    // monitors run at different refresh rates. nativeEvent() makes the window
+    // larger by the border, so the frame lies off the picture.
+    // Set at every show, because setWindowFlags() replaces the native window.
+    QWindow *w = windowHandle();
+    auto *ww = w ? w->nativeInterface<QNativeInterface::Private::QWindowsWindow>() : nullptr;
+    if(!ww)
+        return;
+    ww->setHasBorderInFullScreen(true);
+    if(!isFullScreen())
+        return;
+
+    // Qt made the window full screen before this event, without the border.
+    // Ask for the monitor again; nativeEvent() grows the request by the border.
+    const HWND hwnd = reinterpret_cast<HWND>(w->winId());
+    MONITORINFO mi = {};
+    mi.cbSize = sizeof(mi);
+    if(GetMonitorInfoW(MonitorFromWindow(hwnd, MONITOR_DEFAULTTONEAREST), &mi))
+        SetWindowPos(hwnd, nullptr, mi.rcMonitor.left, mi.rcMonitor.top,
+                     mi.rcMonitor.right - mi.rcMonitor.left,
+                     mi.rcMonitor.bottom - mi.rcMonitor.top,
+                     SWP_NOZORDER | SWP_NOACTIVATE | SWP_FRAMECHANGED);
+#endif
+}
+
+#ifdef Q_OS_WIN
+bool ProjectorDisplayScreen::nativeEvent(const QByteArray &eventType, void *message, qintptr *result)
+{
+    // The border from showEvent() keeps DWM from blanking the other monitor,
+    // but inside the monitor it shows as a frame on the projector. So whenever
+    // the bordered window is about to cover exactly its monitor, make it larger
+    // by the border: the frame lies outside and the client area is the monitor.
+    // Everything here is in native pixels, whatever the display scaling is.
+    const MSG *msg = static_cast<const MSG *>(message);
+    if(msg->message == WM_WINDOWPOSCHANGING)
+    {
+        auto *pos = reinterpret_cast<WINDOWPOS *>(msg->lParam);
+        const DWORD style = DWORD(GetWindowLongPtrW(msg->hwnd, GWL_STYLE));
+        // A border without a caption: only the full screen window has that.
+        if(!(pos->flags & (SWP_NOMOVE | SWP_NOSIZE)) && (style & WS_CAPTION) == WS_BORDER)
+        {
+            const RECT asked = { pos->x, pos->y, pos->x + pos->cx, pos->y + pos->cy };
+            MONITORINFO mi = {};
+            mi.cbSize = sizeof(mi);
+            RECT frame = {};
+            if(GetMonitorInfoW(MonitorFromRect(&asked, MONITOR_DEFAULTTONEAREST), &mi)
+                    && AdjustWindowRectExForDpi(&frame, style, FALSE,
+                                                DWORD(GetWindowLongPtrW(msg->hwnd, GWL_EXSTYLE)),
+                                                GetDpiForWindow(msg->hwnd)))
+            {
+                const QRect monitor(mi.rcMonitor.left, mi.rcMonitor.top,
+                                    mi.rcMonitor.right - mi.rcMonitor.left,
+                                    mi.rcMonitor.bottom - mi.rcMonitor.top);
+                // frame.left is minus the border width Windows itself uses.
+                const QRect r = withBorderOutside(QRect(pos->x, pos->y, pos->cx, pos->cy),
+                                                  monitor, -frame.left);
+                pos->x = r.x();
+                pos->y = r.y();
+                pos->cx = r.width();
+                pos->cy = r.height();
+            }
+        }
+    }
+    return QWidget::nativeEvent(eventType, message, result); // Qt handles the message too
+}
+#endif
 
 void ProjectorDisplayScreen::keyReleaseEvent(QKeyEvent *event)
 {

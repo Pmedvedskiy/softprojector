@@ -134,6 +134,7 @@ HEADERS += headers/softprojector.hpp \
     headers/moduleprogressdialog.hpp \
     headers/displaysetting.hpp \
     headers/projectordisplayscreen.hpp \
+    headers/displayborder.hpp \
     headers/imagegenerator.hpp \
     headers/spimageprovider.hpp \
     headers/mediacontrol.hpp
@@ -174,4 +175,6 @@ RESOURCES += softprojector.qrc
 
 win32 {
     RC_FILE = softprojector.rc
+    QT += gui-private   # qpa/qplatformwindow_p.h (full screen border flag)
+    LIBS += -luser32
 }

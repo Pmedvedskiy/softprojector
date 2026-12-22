@@ -97,6 +97,10 @@ signals:
 
 protected:
     void keyReleaseEvent(QKeyEvent *event);
+    void showEvent(QShowEvent *event) override;
+#ifdef Q_OS_WIN
+    bool nativeEvent(const QByteArray &eventType, void *message, qintptr *result) override;
+#endif
 
 private:
     Ui::ProjectorDisplayScreen *ui;
