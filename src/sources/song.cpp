@@ -624,7 +624,7 @@ bool SongProxyModel::filterAcceptsRow(int sourceRow,
         return true;
 
     // Process filtering
-    rx.setPatternOptions(QRegularExpression::CaseInsensitiveOption);
+    rx.setPatternOptions(QRegularExpression::CaseInsensitiveOption | QRegularExpression::UseUnicodePropertiesOption);
     s = filter_string;
     s.replace(" ","\\W*");
 
