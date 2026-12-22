@@ -102,7 +102,7 @@ private:
     HighlighterDelegate *highlight;
     QList<BibleSearch> search_results;
     QList<BibleHistory> history_items;
-    QStringList missing_ids; // the saved passage not found, until a verse is opened
+    QStringList missing_ids; // the passage not found last, until another verse is opened
     QIntValidator *chapter_validator, *verse_validator;
     QByteArray hidden_splitter_state, shown_splitter_state;
     QButtonGroup search_type_buttongroup;

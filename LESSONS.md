@@ -65,7 +65,12 @@
 **Why:** Commit 03ffdf6 replaced the msvc-dev-cmd action with a `vcvars64.bat` call inside the build step. That action had exported the MSVC variables to every later step; the call only sets them for its own step, so windeployqt (a later step) could not find the runtime, and `packaging/windows/softprojector.iss` runs vc_redist with `skipifdoesntexist`, so rc3 of 2.3.0 built green and 23 MB too small. Fixed by writing VCINSTALLDIR and VCToolsRedistDir to GITHUB_ENV from the build step and adding the existence check. A second size drop (52 to 48 MB) was the runner image: in the week of 2026-10-13 `windows-latest` became `windows-2025-vs2026`, so builds now use MSVC 14.51 and bundle the 18.7 MB VS 2026 redistributable instead of the 25 MB VS 2022 one; the manifest step was added to tell such cases apart from missing files.
 **How to apply:** Any workflow edit that moves, removes or reorders steps around the MSVC environment, and any new file the installer picks up with a skip-if-missing flag: add a hard check in the workflow rather than trusting the green tick.
 
-## 2026-12-21 - On Windows runners a Qt test that dies before its first line says nothing; and push to the fork over ssh
-**Rule:** Run Qt programs in a workflow with `QT_FORCE_STDERR_LOGGING=1` and echo `%errorlevel%`. Push with `git push git@github.com:pmedvedskiy/softprojector.git <branch>`: `origin` is an https address with no credential helper on this PC.
-**Why:** The first run of `tests/displayborder` in the `Windows Installer` workflow failed with exit code 1 and no output at all. Without a console, Qt sends its messages to the debugger only. With the variable set, the next run showed a real fault. The https push failed with "could not read Username" on the same day.
-**How to apply:** Any new workflow step that starts a Qt program, and any push from a session.
+## 2026-12-21 - A Qt test that dies early on a Windows runner prints nothing
+**Rule:** Run Qt programs in a workflow with `QT_FORCE_STDERR_LOGGING=1` and echo `%errorlevel%` after them.
+**Why:** The first run of `tests/displayborder` in the `Windows Installer` workflow failed with exit code 1 and no output at all, because without a console Qt sends its messages to the debugger only. With the variable set, the next run showed a real fault.
+**How to apply:** Any new workflow step that starts a Qt program.
+
+## 2026-12-21 - Push to the fork over ssh
+**Rule:** Push with `git push git@github.com:pmedvedskiy/softprojector.git <branch>`.
+**Why:** `origin` is an https address with no credential helper on this PC, so `git push origin` fails with "could not read Username", while GitHub is set up here over ssh.
+**How to apply:** Any push from a session, until the user changes the address of `origin`.

@@ -117,11 +117,15 @@ void BibleWidget::loadBibles(QString initialId)
         ui->listBook->clear();
         ui->listBook->addItems(bible.getBooks());
 
-        bool opened = false;
-        for(int i(0); i<candidates.count() && !opened; ++i)
-            opened = openVerses(candidates.at(i));
-        if(!opened)
+        int opened(0);
+        while(opened<candidates.count() && !openVerses(candidates.at(opened)))
+            ++opened;
+        if(opened == candidates.count())
             ui->listBook->setCurrentRow(0);
+
+        // Not the verse that was open: look for that one again at the next switch
+        if(opened > 0)
+            missing_ids = candidates.first();
     }
 
     updateOperatorBibleButton();
@@ -131,7 +135,10 @@ QList<QStringList> BibleWidget::openVerseCandidates()
 {
     // What to look for in another translation, best first: the ids of the open
     // verses, then those of the other verses of the chapter, nearest first.
+    // A verse that was not found and still is the last one opened comes first.
     QList<QStringList> candidates;
+    if(!missing_ids.isEmpty())
+        candidates << missing_ids;
     const int count = ui->chapter_preview_list->count();
     if(count == 0 || count != bible.previewIdList.count())
         return candidates;
@@ -149,9 +156,6 @@ QList<QStringList> BibleWidget::openVerseCandidates()
     }
     if(first == -1)
     {
-        // Nothing is selected after a saved passage was not found: look for it
-        if(!missing_ids.isEmpty())
-            candidates << missing_ids;
         first = qMax(0, ui->chapter_preview_list->currentRow());
         openIds << bible.previewIdList.at(first);
     }
@@ -513,6 +517,8 @@ void BibleWidget::on_search_button_clicked()
     emit setWaitCursor();
     int type = ui->comboBoxSearchType->currentIndex();
     int range = ui->comboBoxSearchRange->currentIndex();
+    if(!ui->listBook->currentItem() || !ui->listChapterNum->currentItem())
+        range = 0; // no book or chapter is open to search in
 
     QRegularExpression rx, rxh;
     rx.setPatternOptions(QRegularExpression::CaseInsensitiveOption | QRegularExpression::UseUnicodePropertiesOption);

@@ -146,6 +146,7 @@ private slots:
     void nothingIsProjected();
     void filterIsCleared();
     void searchResultsAreEmptied();
+    void searchInTheBookWithoutABook();
     void missingHistoryEntryIsNotProjected();
     void focusStaysInTheVerseList();
     void openingAnotherVerseForgetsTheMissingEntry();
@@ -287,6 +288,9 @@ void TranslationTest::nearestVerseWhenMissing()
     button(w)->click();
     QCOMPARE(where(w), QString("Псалтирь 22"));
     QCOMPARE(selectedRows(w), QList<int>{2});
+    button(w)->click();                                  // has verse 4: the place is not lost
+    QCOMPARE(where(w), QString("Psalms 23"));
+    QCOMPARE(selectedRows(w), QList<int>{3});
 }
 
 void TranslationTest::firstBookWhenTheChapterIsMissing()
@@ -295,6 +299,9 @@ void TranslationTest::firstBookWhenTheChapterIsMissing()
     button(w)->click();
     QCOMPARE(where(w), QString("Бытие 1"));
     QCOMPARE(selectedRows(w), QList<int>{0});
+    button(w)->click();                                  // Bible 3 lacks it too
+    button(w)->click();
+    QCOMPARE(where(w), QString("Revelation 1"));
 }
 
 void TranslationTest::noOpenVerseStartsAtFirstBook()
@@ -373,6 +380,21 @@ void TranslationTest::filterIsCleared()
     QCOMPARE(selectedRows(w), QList<int>{1});
 }
 
+void TranslationTest::searchInTheBookWithoutABook()
+{
+    BibleWidget w; load(w);
+    w.findChild<QLineEdit *>("lineEditBook")->setText("zzz");
+    w.findChild<QLineEdit *>("search_ef")->setText("God");
+    for (int range : { 1, 2 }) {
+        w.findChild<QComboBox *>("comboBoxSearchRange")->setCurrentIndex(range);
+        w.findChild<QPushButton *>("search_button")->click();
+        QCOMPARE(list(w, "search_results_list")->count(), 1);
+        w.findChild<QLineEdit *>("lineEditBook")->setText("zzz");
+    }
+    // Deleting the widget with the results open crashes, an older fault.
+    w.findChild<QPushButton *>("hide_result_button")->click();
+}
+
 void TranslationTest::searchResultsAreEmptied()
 {
     BibleWidget w; load(w);
@@ -403,7 +425,6 @@ void TranslationTest::missingHistoryEntryIsNotProjected()
     QCOMPARE(w.bible.currentIdList, QStringList{"live"}); // the live panel's ids stay
 
     button(w)->click();                                  // Bible 3 lacks it too
-    w.setSelectedHistory(b);
     button(w)->click();                                  // KJV has it
     QCOMPARE(where(w), QString("Revelation 1"));
     QCOMPARE(selectedRows(w), QList<int>{0});
