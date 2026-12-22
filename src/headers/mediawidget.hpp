@@ -96,6 +96,7 @@ private:
     QString videoExt;
     QList<QUrl> mediaFilePaths;
     QStringList mediaFileNames;
+    QVariantList mediaFileIds; // row of each file in the Media table
     QUrl currentMediaUrl;
 
     bool isReadyToPlay;

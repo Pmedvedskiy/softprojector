@@ -122,11 +122,12 @@ void MediaWidget::changeEvent(QEvent *e)
 void MediaWidget::loadMediaLibrary()
 {
     QSqlQuery sq;
-    sq.exec("SELECT * FROM Media");
+    sq.exec("SELECT long_path, short_path, rowid FROM Media");
     while(sq.next())
     {
         mediaFilePaths.append(sq.value(0).toString());
         mediaFileNames.append(sq.value(1).toString());
+        mediaFileIds.append(sq.value(2));
         ui->listWidgetMediaFiles->clear();
         ui->listWidgetMediaFiles->addItems(mediaFileNames);
     }
@@ -306,6 +307,7 @@ void MediaWidget::insertFiles(QStringList &files)
         sq.addBindValue(file);
         sq.addBindValue(f.fileName());
         sq.exec();
+        mediaFileIds.append(sq.lastInsertId());
         ui->listWidgetMediaFiles->addItem(f.fileName());
     }
 }
@@ -355,8 +357,8 @@ void MediaWidget::removeFromLibrary()
     if(cm>=0)
     {
         QSqlQuery sq;
-        sq.prepare("DELETE FROM Media WHERE short_path = ?");
-        sq.addBindValue(mediaFileNames.at(cm));
+        sq.prepare("DELETE FROM Media WHERE rowid = ?");
+        sq.addBindValue(mediaFileIds.takeAt(cm));
         sq.exec();
         mediaFilePaths.removeAt(cm);
         mediaFileNames.removeAt(cm);

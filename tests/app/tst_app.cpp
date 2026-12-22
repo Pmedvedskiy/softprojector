@@ -17,17 +17,19 @@
 #include "imagegenerator.hpp"
 
 // Answers every dialog that opens while it exists, and keeps the messages. Yes
-// or Save is clicked where there is one. A file dialog gets the path.
+// or Save is clicked where there is one, or No when the test asks for it. A file
+// dialog gets the path.
 class DialogAnswers : public QTimer
 {
 public:
-    explicit DialogAnswers(const QString &filePath = QString())
+    explicit DialogAnswers(const QString &filePath = QString(),
+                           QMessageBox::StandardButton preferred = QMessageBox::Yes)
     {
-        callOnTimeout(this, [this, filePath] {
+        callOnTimeout(this, [this, filePath, preferred] {
             QWidget *dialog = QApplication::activeModalWidget();
             if (auto *box = qobject_cast<QMessageBox *>(dialog)) {
                 messages << box->text();
-                for (auto choice : {QMessageBox::Yes, QMessageBox::Save, QMessageBox::Ok}) {
+                for (auto choice : {preferred, QMessageBox::Yes, QMessageBox::Save, QMessageBox::Ok}) {
                     if (QAbstractButton *button = box->button(choice)) {
                         button->click();
                         return;
@@ -83,9 +85,21 @@ private slots:
     void failedOverwriteKeepsTheFile();
     void failedSaveStopsClosing_data();
     void failedSaveStopsClosing();
+    void listWithoutFileIsAskedAbout_data();
+    void listWithoutFileIsAskedAbout();
+    void listWithoutFileIsSavedBeforeClosing();
+    void emptyListIsNotAskedAbout();
+    void failedOpenKeepsTheSchedule_data();
+    void failedOpenKeepsTheSchedule();
+    void saveAsAsksBeforeReplacing_data();
+    void saveAsAsksBeforeReplacing();
 
     void songbookNameWithApostrophe();
     void mediaNameWithApostrophe();
+    void removedMediaFileKeepsItsNamesake();
+
+    void messagesAreTranslated_data();
+    void messagesAreTranslated();
 
     void settingsReplaceADeletedBible();
     void manageDatabaseReplacesADeletedBible();
@@ -95,6 +109,8 @@ private:
     static void addSong(SoftProjector &window, const QString &title);
     static QStringList names(const QList<Schedule> &items);
     static QStringList namesInFile(const QString &path);
+    static void dropFile(MediaWidget &media, const QString &path);
+    static QStringList mediaLibrary();
 
     QTemporaryDir dir;
 };
@@ -127,6 +143,27 @@ QStringList AppTest::namesInFile(const QString &path)
     window.schedule_file_path = path;
     window.openSchedule();
     return names(window.schedule);
+}
+
+// Drops a file on the media tab, as from a file manager.
+void AppTest::dropFile(MediaWidget &media, const QString &path)
+{
+    QMimeData files;
+    files.setUrls({QUrl::fromLocalFile(path)});
+    QDragEnterEvent enter(QPoint(5, 5), Qt::CopyAction, &files, Qt::LeftButton, Qt::NoModifier);
+    QApplication::sendEvent(&media, &enter); // a drop is only passed on after this
+    QDropEvent drop(QPointF(5, 5), Qt::CopyAction, &files, Qt::LeftButton, Qt::NoModifier);
+    QApplication::sendEvent(&media, &drop);
+}
+
+// The saved media library: path and name of every file.
+QStringList AppTest::mediaLibrary()
+{
+    QStringList files;
+    QSqlQuery q("SELECT long_path, short_path FROM Media");
+    while (q.next())
+        files << q.value(0).toString() + " " + q.value(1).toString();
+    return files;
 }
 
 void AppTest::initTestCase()
@@ -535,6 +572,143 @@ void AppTest::failedSaveStopsClosing()
     QVERIFY(!window.is_schedule_saved);
 }
 
+// A list that was never saved has no file yet. It must not be thrown away without
+// a question. Here the question is answered with yes, and the file dialog that
+// follows is cancelled, so the list has to stay.
+void AppTest::listWithoutFileIsAskedAbout_data()
+{
+    failedSaveStopsClosing_data();
+}
+
+void AppTest::listWithoutFileIsAskedAbout()
+{
+    QFETCH(QString, action);
+
+    SoftProjector window;
+    addSong(window, "Amazing Grace");
+
+    DialogAnswers answers;
+    if (action == "close")
+        QVERIFY(!window.close());
+    else
+        QVERIFY(QMetaObject::invokeMethod(&window, action.toLatin1().constData()));
+    QCOMPARE(answers.messages.count(), 1);
+    QCOMPARE(window.schedule.count(), 1);
+    QVERIFY(!window.is_schedule_saved);
+}
+
+void AppTest::listWithoutFileIsSavedBeforeClosing()
+{
+    const QString path = dir.filePath("first save.spsc");
+    SoftProjector window;
+    addSong(window, "Amazing Grace");
+    const QStringList list = names(window.schedule);
+
+    DialogAnswers answers(path);
+    window.on_actionCloseSchedule_triggered();
+    QCOMPARE(answers.messages.count(), 1);
+    QCOMPARE(window.schedule.count(), 0);
+    QCOMPARE(namesInFile(path), list);
+}
+
+// Without a file and without items there is nothing to lose.
+void AppTest::emptyListIsNotAskedAbout()
+{
+    SoftProjector window;
+    DialogAnswers answers;
+    window.on_actionCloseSchedule_triggered();
+    addSong(window, "Amazing Grace");
+    window.on_actionScheduleClear_triggered();
+    window.on_actionCloseSchedule_triggered();
+    QCOMPARE(answers.messages, QStringList());
+}
+
+// A file that cannot be opened as a schedule: the user is told, and the earlier
+// list stays as it was, with its own file, saved or not.
+void AppTest::failedOpenKeepsTheSchedule_data()
+{
+    QTest::addColumn<QString>("kind");
+    QTest::addColumn<bool>("saved");
+    for (const char *kind : {"another version", "no schedule in it", "not a schedule", "locked"}) {
+        QTest::addRow("%s, list saved", kind) << kind << true;
+        QTest::addRow("%s, list not saved", kind) << kind << false;
+    }
+}
+
+void AppTest::failedOpenKeepsTheSchedule()
+{
+    QFETCH(QString, kind);
+    QFETCH(bool, saved);
+
+    const QString bad = dir.filePath("bad.spsc");
+    QFile::remove(bad);
+    if (kind == "another version" || kind == "no schedule in it") {
+        {
+            QSqlDatabase db = QSqlDatabase::addDatabase("QSQLITE", "bad");
+            db.setDatabaseName(bad);
+            QVERIFY(db.open());
+            QSqlQuery q(db);
+            QVERIFY(q.exec("CREATE TABLE other (id INTEGER)"));
+            QVERIFY(q.exec(kind == "another version" ? "PRAGMA user_version = 3" : "PRAGMA user_version = 2"));
+        }
+        QSqlDatabase::removeDatabase("bad");
+    } else {
+        QFile file(bad);
+        QVERIFY(file.open(QFile::WriteOnly));
+        file.write(QByteArray("Songs for Sunday\n").repeated(100));
+        file.close();
+        if (kind == "locked")
+            QVERIFY(file.setPermissions(QFile::Permissions()));
+    }
+
+    const QString path = dir.filePath("earlier.spsc");
+    SoftProjector window;
+    window.schedule_file_path = path;
+    addSong(window, "Amazing Grace");
+    window.saveSchedule(true);
+    if (!saved)
+        addSong(window, "Holy, Holy, Holy");
+    const QStringList list = names(window.schedule);
+
+    DialogAnswers answers(bad, QMessageBox::No); // do not save the list first
+    window.on_actionOpenSchedule_triggered();
+    QCOMPARE(answers.messages.count(), saved ? 1 : 2);
+    QCOMPARE(names(window.schedule), list);
+    QCOMPARE(window.schedule_file_path, path);
+    QCOMPARE(window.is_schedule_saved, saved);
+    QCOMPARE(window.windowTitle().contains('*'), !saved);
+}
+
+// The ending .spsc is added after the file dialog has closed, so the dialog has
+// not asked about the file that is really going to be replaced.
+void AppTest::saveAsAsksBeforeReplacing_data()
+{
+    QTest::addColumn<bool>("replace");
+    QTest::newRow("no") << false;
+    QTest::newRow("yes") << true;
+}
+
+void AppTest::saveAsAsksBeforeReplacing()
+{
+    QFETCH(bool, replace);
+
+    const QString path = dir.filePath("Sunday 22.12.spsc");
+    SoftProjector window;
+    window.schedule_file_path = path;
+    addSong(window, "Amazing Grace");
+    window.saveSchedule(true);
+    const QStringList before = namesInFile(path);
+
+    SoftProjector other;
+    addSong(other, "Holy, Holy, Holy");
+    DialogAnswers answers(dir.filePath("Sunday 22.12"), replace ? QMessageBox::Yes : QMessageBox::No);
+    other.on_actionSaveScheduleAs_triggered();
+    QCOMPARE(answers.messages.count(), 1);
+    QCOMPARE(other.is_schedule_saved, replace);
+    QCOMPARE(other.schedule_file_path, replace ? path : QString());
+    QCOMPARE(namesInFile(path), replace ? names(other.schedule) : before);
+}
+
 // A songbook name with an apostrophe must be found when a song is edited or added.
 void AppTest::songbookNameWithApostrophe()
 {
@@ -557,27 +731,73 @@ void AppTest::songbookNameWithApostrophe()
 // be gone after it is removed.
 void AppTest::mediaNameWithApostrophe()
 {
-    const auto library = [] {
-        QStringList paths;
-        QSqlQuery q("SELECT long_path, short_path FROM Media");
-        while (q.next())
-            paths << q.value(0).toString() + " " + q.value(1).toString();
-        return paths;
-    };
     const QString path = dir.filePath("Pastor's 100%2 greeting.mp4");
 
     MediaWidget media;
-    QMimeData files;
-    files.setUrls({QUrl::fromLocalFile(path)});
-    QDragEnterEvent enter(QPoint(5, 5), Qt::CopyAction, &files, Qt::LeftButton, Qt::NoModifier);
-    QApplication::sendEvent(&media, &enter); // a drop is only passed on after this
-    QDropEvent drop(QPointF(5, 5), Qt::CopyAction, &files, Qt::LeftButton, Qt::NoModifier);
-    QApplication::sendEvent(&media, &drop);
-    QCOMPARE(library(), QStringList(path + " Pastor's 100%2 greeting.mp4"));
+    dropFile(media, path);
+    QCOMPARE(mediaLibrary(), QStringList(path + " Pastor's 100%2 greeting.mp4"));
 
     media.findChild<QListWidget *>("listWidgetMediaFiles")->setCurrentRow(0);
     media.removeFromLibrary();
-    QCOMPARE(library(), QStringList());
+    QCOMPARE(mediaLibrary(), QStringList());
+}
+
+// Two files with one name in different folders: only the chosen one goes, both
+// for files that were just added and for those loaded at the start.
+void AppTest::removedMediaFileKeepsItsNamesake()
+{
+    const QString first = dir.filePath("Christmas/Greeting.mp4");
+    const QString second = dir.filePath("Easter/Greeting.mp4");
+    const QString third = dir.filePath("New Year/Greeting.mp4");
+    {
+        MediaWidget media;
+        dropFile(media, first);
+        dropFile(media, second);
+        dropFile(media, third);
+        media.findChild<QListWidget *>("listWidgetMediaFiles")->setCurrentRow(1);
+        media.removeFromLibrary();
+        QCOMPARE(mediaLibrary(), QStringList({first + " Greeting.mp4", third + " Greeting.mp4"}));
+    }
+
+    MediaWidget media;
+    QListWidget *list = media.findChild<QListWidget *>("listWidgetMediaFiles");
+    QCOMPARE(list->count(), 2);
+    list->setCurrentRow(0);
+    media.removeFromLibrary();
+    QCOMPARE(mediaLibrary(), QStringList(third + " Greeting.mp4"));
+    list->setCurrentRow(0);
+    media.removeFromLibrary();
+    QCOMPARE(mediaLibrary(), QStringList());
+}
+
+// The installer builds the .qm files from the .ts files with lrelease. Every
+// message about saving and opening schedules must come out translated.
+void AppTest::messagesAreTranslated_data()
+{
+    QTest::addColumn<QString>("language");
+    for (const char *language : {"cs", "de", "hy", "ru", "ua"})
+        QTest::newRow(language) << language;
+}
+
+void AppTest::messagesAreTranslated()
+{
+    QFETCH(QString, language);
+
+    const QString qm = dir.filePath("softpro_" + language + ".qm");
+    QCOMPARE(QProcess::execute(QLibraryInfo::path(QLibraryInfo::BinariesPath) + "/lrelease",
+                               {"-silent", QFINDTESTDATA("../../src/translations/softpro_" + language + ".ts"),
+                                "-qm", qm}), 0);
+    QTranslator translator;
+    QVERIFY(translator.load(qm));
+    for (const char *message : {
+             "Schedule not saved",
+             "Do you want to save current schedule?",
+             "The schedule could not be saved.\nPlease try again, or use a different file name or folder.",
+             "The schedule could not be opened.\nThe file may be damaged, or it is not a schedule.",
+             "%1 already exists.\nDo you want to replace it?"})
+        QVERIFY2(!translator.translate("SoftProjector", message).isEmpty(), message);
+    // The language menu shows this name
+    QVERIFY(!translator.translate("Native language name", "English", "Do not change").isEmpty());
 }
 
 // OK in Settings must not leave a screen without a Bible because the one it

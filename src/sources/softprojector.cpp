@@ -476,7 +476,7 @@ void SoftProjector::applySetting(GeneralSettings &g, Theme &t, SlideShowSettings
 
 void SoftProjector::closeEvent(QCloseEvent *event)
 {
-    if(is_schedule_saved || schedule_file_path.isEmpty())
+    if(!hasUnsavedSchedule())
     {
         QCoreApplication::exit(0);
         event->accept();
@@ -2169,9 +2169,15 @@ void SoftProjector::on_actionMoveScheduleBottom_triggered()
     }
 }
 
+// A list that has no file yet counts too, unless it is empty
+bool SoftProjector::hasUnsavedSchedule() const
+{
+    return !is_schedule_saved && !(schedule_file_path.isEmpty() && schedule.isEmpty());
+}
+
 void SoftProjector::on_actionNewSchedule_triggered()
 {
-    if(!is_schedule_saved && !schedule_file_path.isEmpty())
+    if(hasUnsavedSchedule())
     {
         QMessageBox mb(this);
         mb.setWindowTitle(tr("Save Schedule?"));
@@ -2210,7 +2216,7 @@ void SoftProjector::on_actionNewSchedule_triggered()
 
 void SoftProjector::on_actionOpenSchedule_triggered()
 {
-    if(!is_schedule_saved && !schedule_file_path.isEmpty())
+    if(hasUnsavedSchedule())
     {
         QMessageBox mb(this);
         mb.setWindowTitle(tr("Save Schedule?"));
@@ -2244,9 +2250,12 @@ void SoftProjector::on_actionOpenSchedule_triggered()
                                                 tr("SoftProjector schedule file ") + "(*.spsc)");
     if(!path.isEmpty())
     {
+        const QString old_path = schedule_file_path;
         schedule_file_path = path;
-        openSchedule();
-        is_schedule_saved = true;
+        if(openSchedule())
+            is_schedule_saved = true;
+        else
+            schedule_file_path = old_path; // the earlier schedule is still open
         updateWindowText();
     }
 }
@@ -2264,14 +2273,21 @@ void SoftProjector::on_actionSaveScheduleAs_triggered()
 {
     QString path = QFileDialog::getSaveFileName(this,tr("Save SoftProjector schedule as:"),".",
                                                 tr("SoftProjector schedule file ") + "(*.spsc)");
+    if(!path.isEmpty() && !path.endsWith(".spsc"))
+    {
+        // The file dialog has not asked about the file with this ending
+        path += ".spsc";
+        if(QFile::exists(path) &&
+                QMessageBox::question(this,tr("Save Schedule?"),
+                                      tr("%1 already exists.\nDo you want to replace it?").arg(QFileInfo(path).fileName()),
+                                      QMessageBox::Yes | QMessageBox::No,QMessageBox::No) != QMessageBox::Yes)
+            path.clear();
+    }
     if(!path.isEmpty())
     {
         const QString old_path = schedule_file_path;
         const bool was_saved = is_schedule_saved;
-        if(path.endsWith(".spsc"))
-            schedule_file_path = path;
-        else
-            schedule_file_path = path + ".spsc";
+        schedule_file_path = path;
         if(!saveSchedule(true))
         {
             // The schedule still belongs to the file it came from
@@ -2285,7 +2301,7 @@ void SoftProjector::on_actionSaveScheduleAs_triggered()
 
 void SoftProjector::on_actionCloseSchedule_triggered()
 {
-    if(!is_schedule_saved && !schedule_file_path.isEmpty())
+    if(hasUnsavedSchedule())
     {
         QMessageBox mb(this);
         mb.setWindowTitle(tr("Save Schedule?"));
@@ -2609,8 +2625,14 @@ void SoftProjector::saveScheduleItemUpdate(QSqlQuery &q, int scid, const Announc
 
 }
 
-void SoftProjector::openSchedule()
+bool SoftProjector::openSchedule()
 {
+    // Returns false when the file could not be opened. Then the user has been
+    // told, and the schedule is as it was before.
+    QList<Schedule> items;
+    bool opened = false;
+    QString message = tr("The schedule could not be opened.\n"
+                         "The file may be damaged, or it is not a schedule.");
     QProgressDialog progress;
     progress.setMaximum(0);
     progress.setLabelText(tr("Opening schedule file..."));
@@ -2621,13 +2643,11 @@ void SoftProjector::openSchedule()
         if(db.open())
         {
             QSqlQuery sq(db);
-            sq.exec("PRAGMA user_version");
-            sq.first();
-            int scVer = sq.value(0).toInt();
+            const bool readable = sq.exec("PRAGMA user_version") && sq.first();
+            const int scVer = readable ? sq.value(0).toInt() : 0;
             if(scVer == 2)
             {
-                schedule.clear();
-                sq.exec("SELECT id, stype, name FROM schedule ORDER BY sorder");
+                opened = sq.exec("SELECT id, stype, name FROM schedule ORDER BY sorder");
                 QSqlQuery sqsc = sq;
                 while(sq.next())
                 {
@@ -2642,7 +2662,7 @@ void SoftProjector::openSchedule()
                         Schedule sc(bib);
                         sc.name = name;
                         sc.scid = scid;
-                        schedule.append(sc);
+                        items.append(sc);
                     }
                     else if(stype == "song")
                     {
@@ -2651,7 +2671,7 @@ void SoftProjector::openSchedule()
                         Schedule sc(song);
                         sc.name = name;
                         sc.scid = scid;
-                        schedule.append(sc);
+                        items.append(sc);
                     }
                     else if(stype == "slideshow")
                     {
@@ -2660,7 +2680,7 @@ void SoftProjector::openSchedule()
                         Schedule sc(ss);
                         sc.name = name;
                         sc.scid = scid;
-                        schedule.append(sc);
+                        items.append(sc);
                     }
                     else if(stype == "media")
                     {
@@ -2669,7 +2689,7 @@ void SoftProjector::openSchedule()
                         Schedule sc(vi);
                         sc.name = name;
                         sc.scid = scid;
-                        schedule.append(sc);
+                        items.append(sc);
                     }
                     else if(stype == "announce")
                     {
@@ -2678,27 +2698,32 @@ void SoftProjector::openSchedule()
                         Schedule sc(announce);
                         sc.name = name;
                         sc.scid = scid;
-                        schedule.append(sc);
+                        items.append(sc);
                     }
                 }
-                reloadShceduleList();
+                opened = opened && !sq.lastError().isValid(); // read to the end
             }
-            else
+            else if(readable)
             {
-                QMessageBox mb(this);
-                mb.setText(tr("The schedule file you are trying to open is of uncompatible version.\n"
-                              "Compatible version: 2\n"
-                              "This schedule file version: ") + QString::number(scVer));
-                mb.setIcon(QMessageBox::Information);
-                mb.setStandardButtons(QMessageBox::Ok);
-                mb.exec();
-                schedule_file_path.clear();
-                updateWindowText();
+                message = tr("The schedule file you are trying to open is of uncompatible version.\n"
+                             "Compatible version: 2\n"
+                             "This schedule file version: ") + QString::number(scVer);
             }
         }
     }
     QSqlDatabase::removeDatabase("spsc");
     progress.close();
+
+    if(opened)
+    {
+        schedule = items;
+        reloadShceduleList();
+    }
+    else
+    {
+        QMessageBox::warning(this,"SoftProjector",message);
+    }
+    return opened;
 }
 
 void SoftProjector::openScheduleItem(QSqlQuery &q, const int scid, BibleHistory &b)

@@ -3940,6 +3940,18 @@ Please try again, or use a different file name or folder.</source>
         <translation>Rozvrh se nepodařilo uložit.
 Zkuste to znovu nebo použijte jiný název souboru či jinou složku.</translation>
     </message>
+    <message>
+        <source>The schedule could not be opened.
+The file may be damaged, or it is not a schedule.</source>
+        <translation>Rozvrh se nepodařilo otevřít.
+Soubor může být poškozený, nebo to není rozvrh.</translation>
+    </message>
+    <message>
+        <source>%1 already exists.
+Do you want to replace it?</source>
+        <translation>%1 již existuje.
+Chcete jej nahradit?</translation>
+    </message>
 </context>
 <context>
     <name>SoftProjectorClass</name>

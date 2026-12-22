@@ -84,3 +84,13 @@
 **Rule:** To test a drop, send a `QDragEnterEvent` with `QApplication::sendEvent` before the `QDropEvent`, and check that a new test fails for the reason you expect before trusting it as proof of a fault.
 **Why:** `QApplication::notify` only passes a drop to the widget that accepted the drag, so a drop sent alone is thrown away without a word. The media file test in `tests/app` failed on the old code for that reason, which looked like the apostrophe fault it was meant to show, and went on failing after the fix.
 **How to apply:** Any test of `dropEvent` (media library, pictures). Rerun a corrected test against the old code (`git show HEAD:<file>`) to see the real failure.
+
+## 2026-12-22 - A main window that really closes in a test makes every later dialog fail
+**Rule:** In `tests/app`, only call `window.close()` where the window must stay open. When it closes, every later dialog in the same run returns at once without opening, so run each failing test alone before trusting it (`./tst_app "name:row"`).
+**Why:** `closeEvent` calls `QCoreApplication::exit(0)`, and without a running main loop Qt stays in its quitting state, where `QDialog::exec()` returns immediately. One real failure ("close program" did not ask) turned later dialog tests red for the wrong reason.
+**How to apply:** Any test that closes `SoftProjector`, and any run where many dialog tests report 0 messages after a first failure.
+
+## 2026-12-22 - Translations: edit the .ts file, the installer build makes the .qm
+**Rule:** Put a new `tr()` text into all five `src/translations/softpro_*.ts` files with its translation. The installer workflow runs `lrelease` on them; the `.qm` files in the repository are older and are only used when someone copies them by hand.
+**Why:** The workflow used to copy the `.qm` files from the repository, which nobody had rebuilt since before the fork, so every message added since showed in English on a Russian screen. An empty finished translation is safe: Qt shows the English text.
+**How to apply:** Any new or changed user-visible text. `messagesAreTranslated` in `tests/app` builds the files the same way and checks the schedule messages; add new ones to its list.

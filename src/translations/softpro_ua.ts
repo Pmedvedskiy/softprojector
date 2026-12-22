@@ -3768,6 +3768,18 @@ Please try again, or use a different file name or folder.</source>
         <translation>Не вдалося зберегти програму.
 Спробуйте ще раз або виберіть інше ім’я файлу чи папку.</translation>
     </message>
+    <message>
+        <source>The schedule could not be opened.
+The file may be damaged, or it is not a schedule.</source>
+        <translation>Не вдалося відкрити програму.
+Можливо, файл пошкоджено або це не програма.</translation>
+    </message>
+    <message>
+        <source>%1 already exists.
+Do you want to replace it?</source>
+        <translation>%1 вже існує.
+Замінити його?</translation>
+    </message>
 </context>
 <context>
     <name>SoftProjectorClass</name>
