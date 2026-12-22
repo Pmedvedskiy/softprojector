@@ -366,6 +366,20 @@ void ImageGenerator::drawBibleText(QPainter *painter, bool isShadow)
             }
        }
 
+        // Draw the box behind each translation, now that its size is final
+        if(m_bibleAddBKColorToText)
+        {
+            const auto drawBox = [&](int boxTop, int textHeight)
+            {
+                painter->fillRect(QRect(0, boxTop+maxh-textHeight-left, w+(left*2), boxTop+maxh), m_bibleTextRecBKColor);
+            };
+            drawBox(top,trect1.height()+crect1.height());
+            if(haveSecondary)
+                drawBox(top2,trect2.height()+crect2.height());
+            if(haveTrinary)
+                drawBox(top3,trect3.height()+crect3.height());
+        }
+
         m_isTextPrepared = true;
         m_bdSets.ptRect = trect1;
         m_bdSets.pcRect = crect1;
@@ -436,12 +450,6 @@ void ImageGenerator::drawBibleTextToRect(QPainter *painter, QRect& trect, QRect&
     // prepare text
     painter->setFont(m_bSets.textFont);
     trect = painter->boundingRect(left, top, width, height-crect.height(), tflags, ttext);
-
-    if(m_bibleAddBKColorToText == 1)
-    {
-        int fillheight = trect.height()+crect.height();
-        painter->fillRect(QRect(0, top+height-fillheight-left, width+(left*2), top+height), QBrush(m_bibleTextRecBKColor, Qt::SolidPattern));
-    }
 
     // reset capion location
     int ch = crect.height();
