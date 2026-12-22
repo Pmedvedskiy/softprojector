@@ -36,7 +36,7 @@
 **How to apply:** When adding or touching any regex over text, add the option. Regression tests live in `tests/search/` (build and run steps in the `.pro` header); run them after touching search code.
 
 ## 2026-10-06 - Upstream's Qt 6 migration commits broke behaviour silently; run the test projects after every sync
-**Rule:** After merging upstream, build and run every project under `tests/` (search, songsearch, translation, layout, wheelguard, displayborder) before trusting the app, and treat any upstream commit titled "migrate" or "Migrage" as suspect.
+**Rule:** After merging upstream, build and run every project under `tests/` (search, songsearch, translation, layout, wheelguard, displayborder, app) before trusting the app, and treat any upstream commit titled "migrate" or "Migrage" as suspect.
 **Why:** Two upstream migration commits changed semantics without changing behaviour visibly in English: b405594 made the search regexes ASCII-only (see the entry above), and 2c8f9a9 replaced the hex decode in `Settings::textToByt` with `text.toUtf8()`, so no saved splitter layout (including the Bible column widths added in May) was ever restored. The user reported both as "search doesn't work" and "layout doesn't save".
 **How to apply:** The test projects pin both behaviours. Build steps are in each `.pro` header; `tests/common.pri` holds the shared source list.
 
@@ -74,3 +74,8 @@
 **Rule:** Push with `git push git@github.com:pmedvedskiy/softprojector.git <branch>`.
 **Why:** `origin` is an https address with no credential helper on this PC, so `git push origin` fails with "could not read Username", while GitHub is set up here over ssh.
 **How to apply:** Any push from a session, until the user changes the address of `origin`.
+
+## 2026-12-21 - Bind text in every SQL statement, and set every on/off value in the constructor
+**Rule:** Text the user typed goes into a query with `prepare()` and `addBindValue()`, never with `arg()` or `+`. Every `bool` member gets its value in the constructor.
+**Why:** `saveSchedule` put the song title into the SQL text, so "I'll Fly Away" broke the statement and the song was missing from the saved file, with no message because nothing checks `exec()`. `ImageGenerator` left three on/off values unset, so leftover memory could paint black over every background picture. Neither shows in a test with plain titles and clean memory.
+**How to apply:** Any new query or member. `tests/app` runs the whole program: put a title with an apostrophe in its fixtures, and build the object in memory full of ones to catch an unset value. The same fault is still in `song.cpp` and `editwidget.cpp` (songbook name) and in `mediawidget.cpp` (file name).

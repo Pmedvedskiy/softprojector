@@ -46,7 +46,7 @@ cd src && qmake softProjector.pro && make
 ```
 Requires Qt6 SDK + a C++ compiler. The upstream README only documents the Windows `windeployqt` packaging step.
 
-Tests live under `tests/`, one qmake project per area (`search`, `songsearch`, `translation`, `layout`, `wheelguard`, `displayborder`) sharing `tests/common.pri`; each `.pro` header has the build and run commands. Run them after touching the code they cover and after every upstream sync. The Windows half of `displayborder` (the native window's border and rectangles) runs only in the `Windows Installer` workflow, where a failure stops the build.
+Tests live under `tests/`, one qmake project per area (`search`, `songsearch`, `translation`, `layout`, `wheelguard`, `displayborder`) sharing `tests/common.pri`, plus `app`, which runs the whole program; each `.pro` header has the build and run commands. Run them after touching the code they cover and after every upstream sync. The Windows half of `displayborder` (the native window's border and rectangles) runs only in the `Windows Installer` workflow, where a failure stops the build.
 
 ## Working style for this project
 
