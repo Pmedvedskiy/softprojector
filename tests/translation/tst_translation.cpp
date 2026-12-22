@@ -441,6 +441,15 @@ void TranslationTest::focusLeavesTheHiddenSearchResults()
     QTest::keyClick(verseList(w), Qt::Key_Down);
     QCOMPARE(where(w), QString("Бытие 1"));
     QCOMPARE(selectedRows(w), QList<int>{1});
+
+    // The Hide button itself
+    w.findChild<QLineEdit *>("search_ef")->setText("B019C023V002");
+    w.findChild<QPushButton *>("search_button")->click();
+    QPushButton *hide = w.findChild<QPushButton *>("hide_result_button");
+    hide->setFocus();
+    hide->click();
+    QCOMPARE(QApplication::focusWidget(), verseList(w));
+    QCOMPARE(list(w, "history_listWidget")->currentRow(), -1);
 }
 
 void TranslationTest::ampersandInTheShortName()

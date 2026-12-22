@@ -73,8 +73,8 @@ jobs:
         # scale. A failure stops the build before anything is packaged.
         shell: cmd
         run: |
-          for /f "usebackq tokens=*" %%i in (`"%ProgramFiles(x86)%\Microsoft Visual Studio\Installer\vswhere.exe" -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath`) do set "VSPATH=%%i"
-          call "%VSPATH%\VC\Auxiliary\Build\vcvars64.bat" || exit /b 1
+          rem VCINSTALLDIR comes from the build step and ends in a backslash.
+          call "%VCINSTALLDIR%Auxiliary\Build\vcvars64.bat" || exit /b 1
           mkdir tests\build\displayborder
           cd tests\build\displayborder
           qmake ..\..\displayborder\displayborder.pro CONFIG+=release || exit /b 1

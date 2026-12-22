@@ -430,7 +430,6 @@ void SoftProjector::setOperatorBible(QString id)
     // The operator switched their own translation in the Bible tab. Save it at
     // once, so it survives a crash. The audience's Bibles do not change.
     mySettings.bibleSets.setOperatorBible(id);
-    theme.bible.versions = mySettings.bibleSets;
     mySettings.saveSettings();
 }
 
@@ -1383,8 +1382,8 @@ void SoftProjector::on_actionManage_Database_triggered()
         sq.exec("SELECT * FROM BibleVersions WHERE id = " + mySettings.bibleSets.operatorBible);
         if (!sq.first())
             mySettings.bibleSets.operatorBible = "same";
-        theme.bible.versions = mySettings.bibleSets; // what the display draws from
-        bibleWidget->setSettings(mySettings.bibleSets);
+        updateSetting(mySettings.general,theme,mySettings.slideSets,mySettings.bibleSets,
+                      mySettings.bibleSets2,mySettings.bibleSets3,mySettings.bibleSets4);
     }
 }
 

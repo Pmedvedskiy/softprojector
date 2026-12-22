@@ -33,7 +33,6 @@ BibleWidget::BibleWidget(QWidget *parent) :
     QWidget(parent), ui(new Ui::BibleWidget)
 {
     ui->setupUi(this);
-    currentChapter = 0;
     on_hide_result_button_clicked();
 
     chapter_validator = new QIntValidator(1, 1, ui->chapter_ef);
@@ -98,13 +97,6 @@ void BibleWidget::loadBibles(QString initialId)
     {
         const QList<QStringList> candidates = openVerseCandidates();
 
-        // Hiding the results would hand their focus to the history list, which
-        // opens an entry when it gets the focus. Ask the window, because the
-        // settings dialog may be the active one.
-        QWidget *focused = window()->focusWidget();
-        if(focused && (focused == ui->search_results_list || focused == ui->hide_result_button))
-            ui->chapter_preview_list->setFocus();
-
         // The search results and the filter hold book names of the old translation
         ui->search_results_list->clear();
         search_results.clear();
@@ -121,8 +113,6 @@ void BibleWidget::loadBibles(QString initialId)
 
         // Two translations can share book names, so the cached chapter must go
         currentBook.clear();
-        currentChapter = 0;
-        currentChapterList.clear();
 
         ui->listBook->clear();
         ui->listBook->addItems(bible.getBooks());
@@ -184,14 +174,12 @@ bool BibleWidget::openVerses(const QStringList &ids)
     const QStringList verse_ids = ids.join(",").split(",", Qt::SkipEmptyParts);
 
     const QStringList all_books = bible.getBooks();
-    QString book;
-    int book_row(-1), chapter(0), verse(0);
+    int book_row(-1), chapter(0);
     foreach (const QString &id, verse_ids)
     {
-        if(!bible.getVerseRef(id,book,chapter,verse))
-            continue;
-        int row = all_books.indexOf(book);
-        if(row >= 0 && chapter >= 1 && chapter <= bible.books.at(row).chapterCount)
+        int row(-1);
+        if(bible.getVerseRef(id,row,chapter)
+                && chapter >= 1 && chapter <= bible.books.at(row).chapterCount)
         {
             book_row = row;
             break;
@@ -593,6 +581,13 @@ void BibleWidget::on_search_button_clicked()
 
 void BibleWidget::on_hide_result_button_clicked()
 {
+    // Hiding the results would hand their focus to the history list, which
+    // opens an entry when it gets the focus. Ask the window, because the
+    // settings dialog may be the active one.
+    QWidget *focused = window()->focusWidget();
+    if(focused && (focused == ui->search_results_list || focused == ui->hide_result_button))
+        ui->chapter_preview_list->setFocus();
+
     shown_splitter_state = ui->results_splitter->saveState();
     ui->result_label->hide();
     ui->result_count_label->hide();
