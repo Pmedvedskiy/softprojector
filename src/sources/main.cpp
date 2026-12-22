@@ -129,9 +129,8 @@ int main(int argc, char *argv[])
     // default on Windows. With Direct3D, DWM can take a borderless window that
     // covers a monitor into its exclusive "independent flip" path the first
     // time it opens, which briefly blanked the other monitor on the church PC
-    // (two monitors at different refresh rates). v2.2.2 avoided that with a
-    // WS_BORDER frame on the display window, but the 1 px border showed on
-    // the projector. OpenGL content is composed by DWM like any other window.
+    // (two monitors at different refresh rates). This alone did not stop it
+    // there, so ProjectorDisplayScreen also keeps a border outside the picture.
     // Linux already defaults to OpenGL, so this changes nothing there.
     QQuickWindow::setGraphicsApi(QSGRendererInterface::OpenGL);
 
