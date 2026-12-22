@@ -113,6 +113,12 @@ void DisplayBorderTest::borderStaysOutsideTheMonitor()
     check(screen, "shown again while open");
     if (QTest::currentTestFailed()) return;
 
+    // Another display screen chosen in Settings moves the open window.
+    screen->setGeometry(monitor.adjusted(100, 100, -200, -200));
+    screen->setGeometry(monitor);
+    check(screen, "moved while open");
+    if (QTest::currentTestFailed()) return;
+
     screen->hide();
     screen->showFullScreen();
     check(screen, "hidden and shown");

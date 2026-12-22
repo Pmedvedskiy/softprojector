@@ -1383,6 +1383,7 @@ void SoftProjector::on_actionManage_Database_triggered()
         sq.exec("SELECT * FROM BibleVersions WHERE id = " + mySettings.bibleSets.operatorBible);
         if (!sq.first())
             mySettings.bibleSets.operatorBible = "same";
+        theme.bible.versions = mySettings.bibleSets; // what the display draws from
         bibleWidget->setSettings(mySettings.bibleSets);
     }
 }
