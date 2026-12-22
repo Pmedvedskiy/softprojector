@@ -313,7 +313,7 @@ bool ProjectorDisplayScreen::nativeEvent(const QByteArray &eventType, void *mess
 {
     // The border from showEvent() keeps DWM from blanking the other monitor,
     // but inside the monitor it shows as a frame on the projector. So whenever
-    // the bordered window is about to cover exactly its monitor, make it larger
+    // the bordered window is about to cover its monitor, make it larger
     // by the border: the frame lies outside and the client area is the monitor.
     // Everything here is in native pixels, whatever the display scaling is.
     const MSG *msg = static_cast<const MSG *>(message);

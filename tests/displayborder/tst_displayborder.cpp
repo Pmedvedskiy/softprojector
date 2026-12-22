@@ -76,6 +76,10 @@ void DisplayBorderTest::rule_data()
     const QRect tv(1920, 0, 1280, 720);                  // the monitor in every row
     QTest::newRow("exactly the monitor") << tv << QRect(1919, -1, 1282, 722);
     QTest::newRow("already enlarged") << QRect(1919, -1, 1282, 722) << QRect(1919, -1, 1282, 722);
+    // Qt rounds when it converts a scaled size, up or down.
+    QTest::newRow("rounded up, enlarged") << QRect(1919, -1, 1283, 722) << QRect(1919, -1, 1282, 722);
+    QTest::newRow("rounded down, enlarged") << QRect(1919, -1, 1281, 721) << QRect(1919, -1, 1282, 722);
+    QTest::newRow("rounded down") << QRect(1920, 0, 1279, 719) << QRect(1919, -1, 1282, 722);
     QTest::newRow("other size") << QRect(1920, 0, 800, 600) << QRect(1920, 0, 800, 600);
     QTest::newRow("same size elsewhere") << QRect(0, 0, 1280, 720) << QRect(0, 0, 1280, 720);
 }
