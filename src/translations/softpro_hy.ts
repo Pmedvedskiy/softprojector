@@ -2912,6 +2912,12 @@ Please try again with different file name.</source>
         <source>&amp;Add Media Files...</source>
         <translation>&amp;Ավելացնել մեդիա ֆայլեր...</translation>
     </message>
+    <message>
+        <source>The schedule could not be saved.
+Please try again, or use a different file name or folder.</source>
+        <translation>Ծրագիրը հնարավոր չեղավ պահպանել։
+Փորձեք նորից կամ ընտրեք այլ անուն կամ պանակ։</translation>
+    </message>
 </context>
 <context>
     <name>AboutDialog</name>

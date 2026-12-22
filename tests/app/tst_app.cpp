@@ -16,6 +16,40 @@
 #include "biblesettingwidget.hpp"
 #include "imagegenerator.hpp"
 
+// Answers every dialog that opens while it exists, and keeps the messages. Yes
+// or Save is clicked where there is one. A file dialog gets the path.
+class DialogAnswers : public QTimer
+{
+public:
+    explicit DialogAnswers(const QString &filePath = QString())
+    {
+        callOnTimeout(this, [this, filePath] {
+            QWidget *dialog = QApplication::activeModalWidget();
+            if (auto *box = qobject_cast<QMessageBox *>(dialog)) {
+                messages << box->text();
+                for (auto choice : {QMessageBox::Yes, QMessageBox::Save, QMessageBox::Ok}) {
+                    if (QAbstractButton *button = box->button(choice)) {
+                        button->click();
+                        return;
+                    }
+                }
+                box->reject();
+            } else if (auto *other = qobject_cast<QDialog *>(dialog)) {
+                auto *name = other->findChild<QLineEdit *>("fileNameEdit");
+                if (name && !filePath.isEmpty()) {
+                    name->setText(filePath);
+                    other->accept();
+                } else {
+                    other->reject();
+                }
+            }
+        });
+        start(10);
+    }
+
+    QStringList messages;
+};
+
 namespace {
 
 void run(const QString &sql)
@@ -36,14 +70,55 @@ private slots:
     void backgroundIsNotCovered_data();
     void backgroundIsNotCovered();
     void colorBehindVersesStaysWithVerses();
+    void boxBehindVersesFitsTheText();
 
     void scheduleKeepsEveryName();
+    void clearedScheduleIsSavedEmpty();
+    void failedSaveStaysUnsaved_data();
+    void failedSaveStaysUnsaved();
+    void saveThatStopsHalfwayChangesNothing();
+    void failedSaveAsKeepsTheOldFile();
+    void failedOverwriteKeepsTheFile();
+    void failedSaveStopsClosing_data();
+    void failedSaveStopsClosing();
+
+    void songbookNameWithApostrophe();
+    void mediaNameWithApostrophe();
 
     void settingsReplaceADeletedBible();
+    void manageDatabaseReplacesADeletedBible();
 
 private:
+    static Song song(const QString &title);
+    static QStringList names(const QList<Schedule> &items);
+    static QStringList namesInFile(const QString &path);
+
     QTemporaryDir dir;
 };
+
+Song AppTest::song(const QString &title)
+{
+    Song s;
+    s.title = title;
+    s.songText = "Verse 1\n" + title;
+    return s;
+}
+
+QStringList AppTest::names(const QList<Schedule> &items)
+{
+    QStringList all;
+    for (const Schedule &item : items)
+        all << item.stype + ": " + item.name;
+    return all;
+}
+
+QStringList AppTest::namesInFile(const QString &path)
+{
+    SoftProjector window;
+    window.schedule_file_path = path;
+    window.openSchedule();
+    return names(window.schedule);
+}
 
 void AppTest::initTestCase()
 {
@@ -112,23 +187,36 @@ void AppTest::colorBehindVersesStaysWithVerses()
     QCOMPARE(generator.generateSongImage(stanza, song).toImage().pixelColor(0, 0).alpha(), 0);
 }
 
+// The box behind a verse covers the text at its final size, not at the larger
+// sizes that were tried first. Here the verse may use the lower half of the
+// screen only, so the upper part must keep the plain color.
+void AppTest::boxBehindVersesFitsTheText()
+{
+    ImageGenerator generator;
+    generator.setScreenSize(QSize(640, 480));
+
+    BibleSettings bible;
+    bible.versions.primaryBible = "1";
+    bible.bibleAddBKColorToText = true;
+    bible.bibleTextGenBKColor = Qt::blue;
+    bible.bibleTextRecBKColor = Qt::red;
+    bible.screenUse = 50;
+    bible.screenPosition = 1;
+    bible.textAlignmentV = 2;
+    Verse verse;
+    verse.primary_text = QString("In the beginning was the Word. ").repeated(12);
+    verse.primary_caption = "John 1:1";
+
+    const QImage picture = generator.generateBibleImage(verse, bible).toImage();
+    QCOMPARE(picture.pixelColor(0, 100), QColor(Qt::blue));
+    QCOMPARE(picture.pixelColor(0, 470), QColor(Qt::red));
+}
+
 // A name with an apostrophe or a percent sign must come back from the file, both
 // when the file is new and when an item is added to a file that exists.
 void AppTest::scheduleKeepsEveryName()
 {
     const QString path = dir.filePath("service.spsc");
-    const auto song = [](const QString &title) {
-        Song s;
-        s.title = title;
-        s.songText = "Verse 1\n" + title;
-        return s;
-    };
-    const auto names = [](const QList<Schedule> &items) {
-        QStringList all;
-        for (const Schedule &item : items)
-            all << item.stype + ": " + item.name;
-        return all;
-    };
 
     QStringList saved;
     {
@@ -141,6 +229,7 @@ void AppTest::scheduleKeepsEveryName()
         BibleHistory verse;
         verse.verseIds = "B001C001V001";
         verse.caption = "John's Gospel 1:1";
+        verse.captionLong = "John's Gospel 1:1. In the beginning";
         SlideShow pictures;
         pictures.name = "Children's choir";
         VideoInfo video;
@@ -172,10 +261,255 @@ void AppTest::scheduleKeepsEveryName()
     QCOMPARE(window.schedule.at(1).song.title, QString("I'll Fly Away"));
     QCOMPARE(window.schedule.at(2).song.title, QString("100%3 '%1' Yours"));
     QCOMPARE(window.schedule.at(3).bible.verseIds, QString("B001C001V001"));
+    QCOMPARE(window.schedule.at(3).bible.caption, QString("John's Gospel 1:1"));
+    QCOMPARE(window.schedule.at(3).bible.captionLong, QString("John's Gospel 1:1. In the beginning"));
     QCOMPARE(window.schedule.at(4).slideshow.name, QString("Children's choir"));
     QCOMPARE(window.schedule.at(5).media.fileName, QString("Pastor's greeting.mp4"));
     QCOMPARE(window.schedule.at(6).song.title, QString("Jesus' Blood"));
     QCOMPARE(window.schedule.at(7).announce.title, QString("Women's meeting"));
+}
+
+// Clearing a saved schedule and saving it must empty the file too.
+void AppTest::clearedScheduleIsSavedEmpty()
+{
+    const QString path = dir.filePath("cleared.spsc");
+    SoftProjector window;
+    window.schedule_file_path = path;
+    Song first = song("Amazing Grace");
+    Song second = song("Holy, Holy, Holy");
+    window.addToShcedule(first);
+    window.addToShcedule(second);
+    window.saveSchedule(true);
+    QCOMPARE(namesInFile(path).count(), 2);
+
+    window.schedule.removeFirst();
+    window.saveSchedule(false);
+    QCOMPARE(namesInFile(path).count(), 1);
+    QCOMPARE(namesInFile(path), names(window.schedule));
+
+    window.on_actionScheduleClear_triggered();
+    window.saveSchedule(false);
+    QVERIFY(window.is_schedule_saved);
+    QCOMPARE(namesInFile(path), QStringList());
+}
+
+// A save that did not work must say so and leave the schedule unsaved, and the
+// next save must write everything.
+void AppTest::failedSaveStaysUnsaved_data()
+{
+    QTest::addColumn<bool>("fileCanBeOpened");
+    QTest::newRow("folder is gone") << false;
+    QTest::newRow("file is read-only") << true;
+}
+
+void AppTest::failedSaveStaysUnsaved()
+{
+    QFETCH(bool, fileCanBeOpened);
+
+    const QString folder = dir.filePath("stick");
+    const QString path = folder + "/failed.spsc";
+    QVERIFY(QDir().mkpath(folder));
+
+    SoftProjector window;
+    window.schedule_file_path = path;
+    Song first = song("Amazing Grace");
+    window.addToShcedule(first);
+    window.saveSchedule(true);
+    QVERIFY(window.is_schedule_saved);
+
+    Song second = song("Holy, Holy, Holy");
+    window.addToShcedule(second);
+    if (fileCanBeOpened)
+        QVERIFY(QFile::setPermissions(path, QFile::ReadOwner));
+    else
+        QVERIFY(QDir().rename(folder, folder + "-away"));
+
+    DialogAnswers answers;
+    window.on_actionSaveSchedule_triggered();
+    QCOMPARE(answers.messages.count(), 1);
+    QVERIFY(!window.is_schedule_saved);
+    QVERIFY(window.windowTitle().contains('*'));
+
+    if (fileCanBeOpened)
+        QVERIFY(QFile::setPermissions(path, QFile::ReadOwner | QFile::WriteOwner));
+    else
+        QVERIFY(QDir().rename(folder + "-away", folder));
+    window.on_actionSaveSchedule_triggered();
+    QCOMPARE(answers.messages.count(), 1);
+    QVERIFY(window.is_schedule_saved);
+    QCOMPARE(namesInFile(path), names(window.schedule));
+}
+
+// One item cannot be written. Then none of the new items may count as saved, or
+// the next save would skip them.
+void AppTest::saveThatStopsHalfwayChangesNothing()
+{
+    const QString path = dir.filePath("halfway.spsc");
+    const auto change = [&path](const QString &sql) {
+        {
+            QSqlDatabase db = QSqlDatabase::addDatabase("QSQLITE", "change");
+            db.setDatabaseName(path);
+            QVERIFY(db.open());
+            QSqlQuery q(db);
+            QVERIFY2(q.exec(sql), qPrintable(q.lastError().text()));
+        }
+        QSqlDatabase::removeDatabase("change");
+    };
+
+    SoftProjector window;
+    window.schedule_file_path = path;
+    Song first = song("Amazing Grace");
+    window.addToShcedule(first);
+    window.saveSchedule(true);
+    const QStringList inFile = namesInFile(path);
+
+    Song second = song("Holy, Holy, Holy");
+    VideoInfo video;
+    video.fileName = "Greeting.mp4";
+    window.addToShcedule(second);
+    window.addToShcedule(video);
+    change("ALTER TABLE media RENAME COLUMN path TO other");
+
+    DialogAnswers answers;
+    window.saveSchedule(false);
+    QCOMPARE(answers.messages.count(), 1);
+    QVERIFY(!window.is_schedule_saved);
+    QCOMPARE(namesInFile(path), inFile);
+
+    change("ALTER TABLE media RENAME COLUMN other TO path");
+    window.saveSchedule(false);
+    QVERIFY(window.is_schedule_saved);
+    QCOMPARE(namesInFile(path), names(window.schedule));
+}
+
+// Save As to a place that cannot be written: the schedule still belongs to the
+// file it came from, and saving there works.
+void AppTest::failedSaveAsKeepsTheOldFile()
+{
+    const QString path = dir.filePath("kept.spsc");
+    const QString locked = dir.filePath("locked");
+    QVERIFY(QDir().mkpath(locked));
+    QVERIFY(QFile::setPermissions(locked, QFile::ReadOwner | QFile::ExeOwner));
+
+    SoftProjector window;
+    window.schedule_file_path = path;
+    Song first = song("Amazing Grace");
+    window.addToShcedule(first);
+    window.saveSchedule(true);
+    Song second = song("Holy, Holy, Holy");
+    window.addToShcedule(second);
+
+    DialogAnswers answers(locked + "/new.spsc");
+    window.on_actionSaveScheduleAs_triggered();
+    QCOMPARE(answers.messages.count(), 1);
+    QVERIFY(!window.is_schedule_saved);
+    QCOMPARE(window.schedule_file_path, path);
+
+    window.on_actionSaveSchedule_triggered();
+    QVERIFY(window.is_schedule_saved);
+    QCOMPARE(namesInFile(path), names(window.schedule));
+}
+
+// Saving over another schedule fails: that schedule must still be there.
+void AppTest::failedOverwriteKeepsTheFile()
+{
+    const QString path = dir.filePath("last week.spsc");
+    SoftProjector window;
+    window.schedule_file_path = path;
+    Song first = song("Amazing Grace");
+    window.addToShcedule(first);
+    window.saveSchedule(true);
+    const QStringList lastWeek = namesInFile(path);
+
+    // SQLite cannot write while a folder has the name of its journal file
+    QVERIFY(QDir().mkdir(path + "-journal"));
+    Song second = song("Holy, Holy, Holy");
+    window.addToShcedule(second);
+    DialogAnswers answers;
+    window.saveSchedule(true);
+    QCOMPARE(answers.messages.count(), 1);
+    QVERIFY(!window.is_schedule_saved);
+
+    QVERIFY(QDir().rmdir(path + "-journal"));
+    QCOMPARE(namesInFile(path), lastWeek);
+    window.saveSchedule(true);
+    QCOMPARE(namesInFile(path), names(window.schedule));
+    QVERIFY(!QFile::exists(path + ".old"));
+}
+
+// "Do you want to save?" answered with yes, and the save fails: the schedule
+// must stay open instead of being thrown away.
+void AppTest::failedSaveStopsClosing_data()
+{
+    QTest::addColumn<QString>("action");
+    QTest::newRow("new schedule") << "on_actionNewSchedule_triggered";
+    QTest::newRow("open schedule") << "on_actionOpenSchedule_triggered";
+    QTest::newRow("close schedule") << "on_actionCloseSchedule_triggered";
+    QTest::newRow("close program") << "close";
+}
+
+void AppTest::failedSaveStopsClosing()
+{
+    QFETCH(QString, action);
+
+    SoftProjector window;
+    window.schedule_file_path = dir.filePath("no such folder/service.spsc");
+    Song first = song("Amazing Grace");
+    window.addToShcedule(first);
+
+    DialogAnswers answers;
+    if (action == "close")
+        QVERIFY(!window.close());
+    else
+        QVERIFY(QMetaObject::invokeMethod(&window, action.toLatin1().constData()));
+    QCOMPARE(answers.messages.count(), 2); // the question, then the failure
+    QCOMPARE(window.schedule.count(), 1);
+    QVERIFY(!window.is_schedule_saved);
+}
+
+// A songbook name with an apostrophe must be found when a song is edited or added.
+void AppTest::songbookNameWithApostrophe()
+{
+    run("INSERT INTO Songbooks (id, name) VALUES (7, 'Children''s Songs')");
+    run("INSERT INTO Songs (id, songbook_id, number, title) VALUES (70, 7, 3, 'Jesus'' Blood')");
+
+    QCOMPARE(SongDatabase().getSongbookIdStringFromName("Children's Songs"), QString("7"));
+
+    EditWidget editor;
+    Song toEdit = song("Jesus' Blood");
+    toEdit.songbook_name = "Children's Songs";
+    toEdit.number = 3;
+    int found = 0;
+    QVERIFY(QMetaObject::invokeMethod(&editor, "isInDatabase", Q_RETURN_ARG(int, found),
+                                      Q_ARG(Song *, &toEdit)));
+    QCOMPARE(found, 70);
+}
+
+// A media file with an apostrophe must stay in the library after a restart, and
+// be gone after it is removed.
+void AppTest::mediaNameWithApostrophe()
+{
+    const auto library = [] {
+        QStringList paths;
+        QSqlQuery q("SELECT long_path, short_path FROM Media");
+        while (q.next())
+            paths << q.value(0).toString() + " " + q.value(1).toString();
+        return paths;
+    };
+    const QString path = dir.filePath("Pastor's 100%2 greeting.mp4");
+
+    MediaWidget media;
+    QMimeData files;
+    files.setUrls({QUrl::fromLocalFile(path)});
+    QDragEnterEvent enter(QPoint(5, 5), Qt::CopyAction, &files, Qt::LeftButton, Qt::NoModifier);
+    QApplication::sendEvent(&media, &enter); // a drop is only passed on after this
+    QDropEvent drop(QPointF(5, 5), Qt::CopyAction, &files, Qt::LeftButton, Qt::NoModifier);
+    QApplication::sendEvent(&media, &drop);
+    QCOMPARE(library(), QStringList(path + " Pastor's 100%2 greeting.mp4"));
+
+    media.findChild<QListWidget *>("listWidgetMediaFiles")->setCurrentRow(0);
+    media.removeFromLibrary();
+    QCOMPARE(library(), QStringList());
 }
 
 // OK in Settings must not leave a screen without a Bible because the one it
@@ -200,6 +534,43 @@ void AppTest::settingsReplaceADeletedBible()
     settings.getBibleVersions(screens[0], screens[1], screens[2], screens[3]);
     for (const BibleVersionSettings &screen : screens)
         QCOMPARE(screen.primaryBible, QString("5"));
+}
+
+// The same after a Bible is deleted in Manage Database, without opening Settings.
+void AppTest::manageDatabaseReplacesADeletedBible()
+{
+    SoftProjector window;
+    BibleVersionSettings *screens[] = {&window.mySettings.bibleSets, &window.mySettings.bibleSets2,
+                                       &window.mySettings.bibleSets3, &window.mySettings.bibleSets4};
+    const auto manageDatabase = [&window] {
+        window.manageDialog->reload_bible = true; // as deleting a Bible does
+        DialogAnswers answers;
+        window.on_actionManage_Database_triggered();
+    };
+
+    for (BibleVersionSettings *screen : screens) {
+        screen->primaryBible = "4"; // deleted
+        screen->secondaryBible = "4";
+        screen->trinaryBible = "5";
+    }
+    manageDatabase();
+    for (const BibleVersionSettings *screen : screens) {
+        QCOMPARE(screen->primaryBible, QString("3"));
+        QCOMPARE(screen->secondaryBible, QString("none"));
+        QCOMPARE(screen->trinaryBible, QString("5"));
+    }
+    QCOMPARE(window.theme.bible4.versions.primaryBible, QString("3"));
+
+    for (BibleVersionSettings *screen : screens)
+        screen->primaryBible = "5"; // still there
+    manageDatabase();
+    for (const BibleVersionSettings *screen : screens)
+        QCOMPARE(screen->primaryBible, QString("5"));
+
+    run("DELETE FROM BibleVersions");
+    manageDatabase();
+    for (const BibleVersionSettings *screen : screens)
+        QCOMPARE(screen->primaryBible, QString("none"));
 }
 
 QTEST_MAIN(AppTest)
