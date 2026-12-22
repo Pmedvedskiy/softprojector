@@ -78,6 +78,7 @@ private slots:
     void failedSaveStaysUnsaved_data();
     void failedSaveStaysUnsaved();
     void saveThatStopsHalfwayChangesNothing();
+    void saveIntoAnotherFileIsNotReportedAsSaved();
     void failedSaveAsKeepsTheOldFile();
     void failedOverwriteKeepsTheFile();
     void failedSaveStopsClosing_data();
@@ -244,6 +245,13 @@ void AppTest::boxBehindVersesFitsTheText()
         QVERIFY2(picture.pixelColor(0, y) == QColor(Qt::red), qPrintable(QString("row %1").arg(y)));
     }
     QVERIFY(rowsWithText > 50);
+
+    // A second Bible without this verse leaves no empty strip behind
+    verse.secondary_text.clear();
+    verse.secondary_caption.clear();
+    const QImage alone = generator.generateBibleImage(verse, bible).toImage();
+    for (int y = 760; y < alone.height(); ++y) // below the margin of the first box
+        QVERIFY2(alone.pixelColor(0, y) == QColor(Qt::blue), qPrintable(QString("row %1").arg(y)));
 }
 
 // A name with an apostrophe or a percent sign must come back from the file, both
@@ -410,6 +418,30 @@ void AppTest::saveThatStopsHalfwayChangesNothing()
     QCOMPARE(namesInFile(path), names(window.schedule));
 }
 
+// The file was replaced after it was opened, by a sync program for example, so
+// the items are no longer in it. Saving must not say that all is well.
+void AppTest::saveIntoAnotherFileIsNotReportedAsSaved()
+{
+    const QString path = dir.filePath("synced.spsc");
+    SoftProjector window;
+    window.schedule_file_path = path;
+    addSong(window, "Amazing Grace");
+    addSong(window, "Holy, Holy, Holy");
+    window.saveSchedule(true);
+    {
+        SoftProjector other;
+        other.schedule_file_path = path;
+        other.saveSchedule(true);
+    }
+
+    DialogAnswers answers;
+    window.saveSchedule(false);
+    QCOMPARE(answers.messages.count(), 1);
+    QVERIFY(!window.is_schedule_saved);
+    window.saveSchedule(true); // Save As over it writes everything
+    QCOMPARE(namesInFile(path), names(window.schedule));
+}
+
 // Save As to a place that cannot be written: the schedule still belongs to the
 // file it came from, and saving there works.
 void AppTest::failedSaveAsKeepsTheOldFile()
@@ -471,7 +503,7 @@ void AppTest::failedOverwriteKeepsTheFile()
     QCOMPARE(answers.messages.count(), 1);
     QCOMPARE(namesInFile(path), names(window.schedule));
     QCOMPARE(backup.size(), 4);
-    QVERIFY(!QFile::exists(path + ".new.new"));
+    QCOMPARE(QDir(dir.path()).entryList({"last week*"}), QStringList({"last week.spsc", "last week.spsc.new"}));
 }
 
 // "Do you want to save?" answered with yes, and the save fails: the schedule

@@ -375,9 +375,9 @@ void ImageGenerator::drawBibleText(QPainter *painter, bool isShadow)
                 painter->fillRect(0, both.top()-left, m_screenSize.width(), both.height()+left+left, m_bibleTextRecBKColor);
             };
             drawBox(trect1,crect1);
-            if(haveSecondary)
+            if(haveSecondary && !m_verse.secondary_text.isEmpty())
                 drawBox(trect2,crect2);
-            if(haveTrinary)
+            if(haveTrinary && !m_verse.trinary_text.isEmpty())
                 drawBox(trect3,crect3);
         }
 

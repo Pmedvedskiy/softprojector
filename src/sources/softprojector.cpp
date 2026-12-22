@@ -2377,9 +2377,16 @@ bool SoftProjector::saveSchedule(bool overWrite)
     QSqlDatabase::removeDatabase("spsc");
     if(saved && target != schedule_file_path)
     {
-        saved = QFile::remove(schedule_file_path) && QFile::rename(target,schedule_file_path);
-        if(!saved && QFile::exists(schedule_file_path))
-            QFile::remove(target); // the old file could not be replaced
+        QString old_file = target;
+        while(QFile::exists(old_file))
+            old_file += ".old";
+        saved = QFileInfo(schedule_file_path).isWritable() && QFile::rename(schedule_file_path,old_file);
+        if(saved && !QFile::rename(target,schedule_file_path))
+        {
+            saved = false;
+            QFile::rename(old_file,schedule_file_path);
+        }
+        QFile::remove(saved ? old_file : target);
     }
     is_schedule_saved = saved;
     progress.close();
@@ -2548,6 +2555,8 @@ bool SoftProjector::saveScheduleUpdate(QSqlQuery &q)
         {
             if(!q.exec(QString("UPDATE schedule SET sorder = %1 WHERE id = %2").arg(i+1).arg(scid)))
                 return false;
+            if(q.numRowsAffected() == 0)
+                return false; // another file has taken its place, the item is not in it
             //if(sc.stype == "bible")
             //    saveScheduleItemUpdate(q,sc.scid,sc.bible);
             //else if(sc.stype == "song")
