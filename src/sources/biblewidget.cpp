@@ -350,6 +350,8 @@ bool BibleWidget::eventFilter(QObject *object, QEvent *event)
 
 void BibleWidget::on_chapter_preview_list_currentRowChanged(int currentRow)
 {
+    if(currentRow >= 0)
+        missing_ids.clear(); // another verse was opened since
     ui->verse_ef->setText(QString::number(currentRow+1));
 }
 
@@ -661,11 +663,12 @@ bool BibleWidget::setSelectedHistory(BibleHistory &b)
 {
     // Returns false when the operator's Bible does not have the verses. Then
     // nothing stays selected, or Go Live would project the verse opened before.
-    missing_ids.clear();
-    if(openVerses(b.verseIds.split(",")))
+    const QStringList ids = b.verseIds.split(",");
+    if(openVerses(ids))
         return true;
-    missing_ids = b.verseIds.split(",");
-    ui->chapter_preview_list->clearSelection();
+    ui->chapter_preview_list->setCurrentRow(-1);
+    ui->verse_ef->clear(); // so that entering the same verse again selects it
+    missing_ids = ids;
     return false;
 }
 

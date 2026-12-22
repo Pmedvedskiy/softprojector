@@ -1051,7 +1051,8 @@ void Settings::saveSettings()
     sq.exec(QString("UPDATE Settings SET sets = '%1' WHERE type = 'bible3'").arg(b3set));
     sq.exec(QString("UPDATE Settings SET sets = '%1' WHERE type = 'bible4'").arg(b4set));
     sq.exec(QString("UPDATE Settings SET sets = '%1' WHERE type = 'pix'").arg(pset));
-    QSqlDatabase::database().commit();
+    if(!QSqlDatabase::database().commit())
+        QSqlDatabase::database().rollback(); // never leave it open for later writes
 }
 
 void Settings::saveNewSettings()

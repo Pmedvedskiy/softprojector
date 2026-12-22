@@ -148,6 +148,7 @@ private slots:
     void searchResultsAreEmptied();
     void missingHistoryEntryIsNotProjected();
     void focusStaysInTheVerseList();
+    void openingAnotherVerseForgetsTheMissingEntry();
     void focusLeavesTheHiddenSearchResults();
     void ampersandInTheShortName();
     void languageChangeKeepsTheButton();
@@ -428,6 +429,29 @@ void TranslationTest::focusStaysInTheVerseList()
     QTest::keyClick(verseList(w), Qt::Key_Down);
     QCOMPARE(QApplication::focusWidget(), verseList(w));
     QCOMPARE(selectedRows(w), QList<int>{1});
+}
+
+void TranslationTest::openingAnotherVerseForgetsTheMissingEntry()
+{
+    run("DELETE FROM BibleVersions WHERE id = 3");
+    BibleWidget w; load(w, "1", "2"); open(w, "Псалтирь", 22, 1, 1);
+    QSignalSpy spy(&w, &BibleWidget::goLive);
+    BibleHistory b;
+    b.verseIds = "B066C001V001";                         // Revelation, not in RST
+    QVERIFY(!w.setSelectedHistory(b));
+
+    // A search result for the very verse that was open before
+    w.findChild<QLineEdit *>("search_ef")->setText("B019C023V002");
+    w.findChild<QPushButton *>("search_button")->click();
+    QVERIFY(QMetaObject::invokeMethod(&w, "on_search_results_list_doubleClicked",
+            Q_ARG(QModelIndex, list(w, "search_results_list")->model()->index(0, 0))));
+    QCOMPARE(selectedRows(w), QList<int>{1});
+    QCOMPARE(spy.count(), 1);
+
+    // Emptying the verse field selects nothing, which is no reason to go back
+    w.findChild<QLineEdit *>("verse_ef")->clear();
+    button(w)->click();                                  // KJV, which has Revelation
+    QCOMPARE(where(w), QString("Psalms 23"));
 }
 
 void TranslationTest::focusLeavesTheHiddenSearchResults()
