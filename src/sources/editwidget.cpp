@@ -417,17 +417,12 @@ void EditWidget::loadCategories(bool ui_update)
 
 int EditWidget::isInDatabase(Song *song)
 {
-    QString s_title(""), s_id("0"), sb_id("0");
+    QString s_title(""), s_id("0");
     QSqlQuery sq;
 
     // check if song is part of songbook
-    sq.prepare("SELECT id FROM Songbooks WHERE name = ?");
-    sq.addBindValue(song->songbook_name);
-    sq.exec();
-    while(sq.next())
-        sb_id = sq.value(0).toString().trimmed();
-    sq.clear();
-    if(sb_id == "0")
+    const QString sb_id = song_database.getSongbookIdStringFromName(song->songbook_name);
+    if(sb_id.isEmpty())
         return 0; // no such songbook in database
 
     // get song id

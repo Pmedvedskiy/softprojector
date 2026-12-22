@@ -90,6 +90,7 @@ private slots:
 
 private:
     static Song song(const QString &title);
+    static void addSong(SoftProjector &window, const QString &title);
     static QStringList names(const QList<Schedule> &items);
     static QStringList namesInFile(const QString &path);
 
@@ -102,6 +103,12 @@ Song AppTest::song(const QString &title)
     s.title = title;
     s.songText = "Verse 1\n" + title;
     return s;
+}
+
+void AppTest::addSong(SoftProjector &window, const QString &title)
+{
+    Song s = song(title);
+    window.addToShcedule(s);
 }
 
 QStringList AppTest::names(const QList<Schedule> &items)
@@ -275,10 +282,8 @@ void AppTest::clearedScheduleIsSavedEmpty()
     const QString path = dir.filePath("cleared.spsc");
     SoftProjector window;
     window.schedule_file_path = path;
-    Song first = song("Amazing Grace");
-    Song second = song("Holy, Holy, Holy");
-    window.addToShcedule(first);
-    window.addToShcedule(second);
+    addSong(window, "Amazing Grace");
+    addSong(window, "Holy, Holy, Holy");
     window.saveSchedule(true);
     QCOMPARE(namesInFile(path).count(), 2);
 
@@ -312,13 +317,11 @@ void AppTest::failedSaveStaysUnsaved()
 
     SoftProjector window;
     window.schedule_file_path = path;
-    Song first = song("Amazing Grace");
-    window.addToShcedule(first);
+    addSong(window, "Amazing Grace");
     window.saveSchedule(true);
     QVERIFY(window.is_schedule_saved);
 
-    Song second = song("Holy, Holy, Holy");
-    window.addToShcedule(second);
+    addSong(window, "Holy, Holy, Holy");
     if (fileCanBeOpened)
         QVERIFY(QFile::setPermissions(path, QFile::ReadOwner));
     else
@@ -358,15 +361,13 @@ void AppTest::saveThatStopsHalfwayChangesNothing()
 
     SoftProjector window;
     window.schedule_file_path = path;
-    Song first = song("Amazing Grace");
-    window.addToShcedule(first);
+    addSong(window, "Amazing Grace");
     window.saveSchedule(true);
     const QStringList inFile = namesInFile(path);
 
-    Song second = song("Holy, Holy, Holy");
     VideoInfo video;
     video.fileName = "Greeting.mp4";
-    window.addToShcedule(second);
+    addSong(window, "Holy, Holy, Holy");
     window.addToShcedule(video);
     change("ALTER TABLE media RENAME COLUMN path TO other");
 
@@ -393,11 +394,9 @@ void AppTest::failedSaveAsKeepsTheOldFile()
 
     SoftProjector window;
     window.schedule_file_path = path;
-    Song first = song("Amazing Grace");
-    window.addToShcedule(first);
+    addSong(window, "Amazing Grace");
     window.saveSchedule(true);
-    Song second = song("Holy, Holy, Holy");
-    window.addToShcedule(second);
+    addSong(window, "Holy, Holy, Holy");
 
     DialogAnswers answers(locked + "/new.spsc");
     window.on_actionSaveScheduleAs_triggered();
@@ -408,6 +407,11 @@ void AppTest::failedSaveAsKeepsTheOldFile()
     window.on_actionSaveSchedule_triggered();
     QVERIFY(window.is_schedule_saved);
     QCOMPARE(namesInFile(path), names(window.schedule));
+
+    // Nothing has changed since, so a second failure must not claim otherwise
+    window.on_actionSaveScheduleAs_triggered();
+    QCOMPARE(answers.messages.count(), 2);
+    QVERIFY(window.is_schedule_saved);
 }
 
 // Saving over another schedule fails: that schedule must still be there.
@@ -416,15 +420,13 @@ void AppTest::failedOverwriteKeepsTheFile()
     const QString path = dir.filePath("last week.spsc");
     SoftProjector window;
     window.schedule_file_path = path;
-    Song first = song("Amazing Grace");
-    window.addToShcedule(first);
+    addSong(window, "Amazing Grace");
     window.saveSchedule(true);
     const QStringList lastWeek = namesInFile(path);
 
     // SQLite cannot write while a folder has the name of its journal file
     QVERIFY(QDir().mkdir(path + "-journal"));
-    Song second = song("Holy, Holy, Holy");
-    window.addToShcedule(second);
+    addSong(window, "Holy, Holy, Holy");
     DialogAnswers answers;
     window.saveSchedule(true);
     QCOMPARE(answers.messages.count(), 1);
@@ -454,8 +456,7 @@ void AppTest::failedSaveStopsClosing()
 
     SoftProjector window;
     window.schedule_file_path = dir.filePath("no such folder/service.spsc");
-    Song first = song("Amazing Grace");
-    window.addToShcedule(first);
+    addSong(window, "Amazing Grace");
 
     DialogAnswers answers;
     if (action == "close")
@@ -556,8 +557,8 @@ void AppTest::manageDatabaseReplacesADeletedBible()
     manageDatabase();
     for (const BibleVersionSettings *screen : screens) {
         QCOMPARE(screen->primaryBible, QString("3"));
-        QCOMPARE(screen->secondaryBible, QString("none"));
-        QCOMPARE(screen->trinaryBible, QString("5"));
+        QCOMPARE(screen->secondaryBible, QString("5")); // the third Bible moved up
+        QCOMPARE(screen->trinaryBible, QString("none"));
     }
     QCOMPARE(window.theme.bible4.versions.primaryBible, QString("3"));
 

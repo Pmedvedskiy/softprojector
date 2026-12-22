@@ -1334,10 +1334,18 @@ static void replaceDeletedBibles(BibleVersionSettings &sets)
 
     if(!ids.contains(sets.primaryBible))
         sets.primaryBible = ids.isEmpty() ? QString("none") : ids.first();
-    if(!ids.contains(sets.secondaryBible))
-        sets.secondaryBible = "none";
-    if(!ids.contains(sets.trinaryBible))
-        sets.trinaryBible = "none";
+
+    // The third Bible moves up when the second is gone: without a second one it
+    // would be drawn below the screen. None is shown twice.
+    QStringList others;
+    foreach(const QString &id,QStringList({sets.secondaryBible,sets.trinaryBible}))
+    {
+        if(ids.contains(id) && id != sets.primaryBible && !others.contains(id))
+            others.append(id);
+    }
+    sets.secondaryBible = others.value(0,"none");
+    sets.trinaryBible = others.value(1,"none");
+
     if(!ids.contains(sets.operatorBible))
         sets.operatorBible = "same";
 }
@@ -2257,12 +2265,17 @@ void SoftProjector::on_actionSaveScheduleAs_triggered()
     if(!path.isEmpty())
     {
         const QString old_path = schedule_file_path;
+        const bool was_saved = is_schedule_saved;
         if(path.endsWith(".spsc"))
             schedule_file_path = path;
         else
             schedule_file_path = path + ".spsc";
         if(!saveSchedule(true))
+        {
+            // The schedule still belongs to the file it came from
             schedule_file_path = old_path;
+            is_schedule_saved = was_saved;
+        }
     }
 
     updateWindowText();
@@ -2387,27 +2400,11 @@ bool SoftProjector::saveSchedule(bool overWrite)
     if(!saved)
     {
         schedule = before; // the items did not get their ids in the file
-        QMessageBox mb(this);
-        mb.setWindowTitle(tr("Schedule not saved"));
-        mb.setText(tr("The schedule could not be saved.\n"
-                      "Please try again, or use a different file name or folder."));
-        mb.setIcon(QMessageBox::Warning);
-        mb.setStandardButtons(QMessageBox::Ok);
-        mb.exec();
+        QMessageBox::warning(this,tr("Schedule not saved"),
+                             tr("The schedule could not be saved.\n"
+                                "Please try again, or use a different file name or folder."));
     }
     return saved;
-}
-
-// Adds the item to the schedule table and returns its id, or -1 on failure.
-// The name is bound, not put into the SQL text: an apostrophe in a song title
-// made the statement fail, and the item was missing when the file was opened again.
-static int insertScheduleRow(QSqlQuery &q, const Schedule &sc, int order)
-{
-    q.prepare("INSERT INTO schedule (stype,name,sorder) VALUES(?,?,?)");
-    q.addBindValue(sc.stype);
-    q.addBindValue(sc.name);
-    q.addBindValue(order);
-    return q.exec() ? q.lastInsertId().toInt() : -1;
 }
 
 bool SoftProjector::saveScheduleNew(QSqlQuery &q)
@@ -2424,9 +2421,15 @@ bool SoftProjector::saveScheduleNew(QSqlQuery &q)
 bool SoftProjector::saveScheduleItem(QSqlQuery &q, int index)
 {
     Schedule &sc = schedule[index];
-    sc.scid = insertScheduleRow(q,sc,index+1);
-    if(sc.scid == -1)
+    // The name is bound, not put into the SQL text: an apostrophe in a song title
+    // made the statement fail, and the item was missing when the file was opened again.
+    q.prepare("INSERT INTO schedule (stype,name,sorder) VALUES(?,?,?)");
+    q.addBindValue(sc.stype);
+    q.addBindValue(sc.name);
+    q.addBindValue(index+1);
+    if(!q.exec())
         return false;
+    sc.scid = q.lastInsertId().toInt();
     if(sc.stype == "bible")
         return saveScheduleItemNew(q,sc.scid,sc.bible);
     else if(sc.stype == "song")
@@ -2572,22 +2575,14 @@ bool SoftProjector::saveScheduleUpdate(QSqlQuery &q)
     }
 
     // Delete any shcedule items from file that have removed from schedule
-    if(!q.exec("SELECT id FROM schedule"))
-        return false;
-    QList<int> removed;
-    while(q.next())
-        removed.append(q.value(0).toInt());
+    QStringList kept;
     foreach(const Schedule &s,schedule)
-        removed.removeAll(s.scid);
-
-    foreach(int scid,removed)
+        kept.append(QString::number(s.scid));
+    if(!q.exec("DELETE FROM schedule WHERE id NOT IN (" + kept.join(",") + ")"))
+        return false;
+    foreach(const QString &table,QStringList({"bible","song","slideshow","slides","media","announce"}))
     {
-        foreach(const QString &table,QStringList({"bible","song","slideshow","slides","media","announce"}))
-        {
-            if(!q.exec(QString("DELETE FROM %1 WHERE scid = %2").arg(table).arg(scid)))
-                return false;
-        }
-        if(!q.exec(QString("DELETE FROM schedule WHERE id = %1").arg(scid)))
+        if(!q.exec("DELETE FROM " + table + " WHERE scid NOT IN (SELECT id FROM schedule)"))
             return false;
     }
     return true;

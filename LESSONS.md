@@ -78,7 +78,7 @@
 ## 2026-12-21 - Bind text in every SQL statement, and set every on/off value in the constructor
 **Rule:** Text the user typed goes into a query with `prepare()` and `addBindValue()`, never with `arg()` or `+`. Every `bool` member gets its value in the constructor.
 **Why:** `saveSchedule` put the song title into the SQL text, so "I'll Fly Away" broke the statement and the song was missing from the saved file, with no message because nothing checks `exec()`. `ImageGenerator` left three on/off values unset, so leftover memory could paint black over every background picture. Neither shows in a test with plain titles and clean memory.
-**How to apply:** Any new query or member. `tests/app` runs the whole program: put a title with an apostrophe in its fixtures, and build the object in memory full of ones to catch an unset value. The same fault is still in `song.cpp` and `editwidget.cpp` (songbook name) and in `mediawidget.cpp` (file name).
+**How to apply:** Any new query or member. `tests/app` runs the whole program: put a title with an apostrophe in its fixtures, and build the object in memory full of ones to catch an unset value.
 
 ## 2026-12-22 - A drop event in a test needs a drag-enter event first
 **Rule:** To test a drop, send a `QDragEnterEvent` with `QApplication::sendEvent` before the `QDropEvent`, and check that a new test fails for the reason you expect before trusting it as proof of a fault.
