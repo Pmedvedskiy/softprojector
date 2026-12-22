@@ -148,6 +148,8 @@ private slots:
     void searchResultsAreEmptied();
     void missingHistoryEntryDoesNothing();
     void focusStaysInTheVerseList();
+    void focusLeavesTheHiddenSearchResults();
+    void ampersandInTheShortName();
     void languageChangeKeepsTheButton();
     void choiceSurvivesARestart();
 };
@@ -417,9 +419,42 @@ void TranslationTest::focusStaysInTheVerseList()
     QCOMPARE(selectedRows(w), QList<int>{1});
 }
 
+void TranslationTest::focusLeavesTheHiddenSearchResults()
+{
+    BibleWidget w; load(w);
+    for (const char *id : { "B019C023V001", "B019C022V001" }) {
+        BibleHistory b;
+        b.verseIds = id;
+        w.addToHistory(b);
+    }
+    w.resize(900, 600);
+    w.show();
+    w.activateWindow();
+    QVERIFY(QTest::qWaitForWindowActive(&w));
+    w.findChild<QLineEdit *>("search_ef")->setText("God");
+    w.findChild<QPushButton *>("search_button")->click();
+    list(w, "search_results_list")->setFocus();
+    list(w, "search_results_list")->setCurrentRow(0);
+    QTest::mouseClick(button(w), Qt::LeftButton);
+    QCOMPARE(QApplication::focusWidget(), verseList(w));
+    QCOMPARE(list(w, "history_listWidget")->currentRow(), -1);
+    QTest::keyClick(verseList(w), Qt::Key_Down);
+    QCOMPARE(where(w), QString("Бытие 1"));
+    QCOMPARE(selectedRows(w), QList<int>{1});
+}
+
+void TranslationTest::ampersandInTheShortName()
+{
+    run("UPDATE BibleVersions SET abbreviation = 'A&B' WHERE id = 1");
+    BibleWidget w; load(w);
+    QCOMPARE(button(w)->text(), QString("A&&B"));
+}
+
 void TranslationTest::languageChangeKeepsTheButton()
 {
     BibleWidget w; load(w);
+    button(w)->setText("x");
+    button(w)->setToolTip("x");
     QEvent change(QEvent::LanguageChange);
     QApplication::sendEvent(&w, &change);
     QCOMPARE(button(w)->text(), QString("KJV"));

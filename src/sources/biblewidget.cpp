@@ -98,6 +98,13 @@ void BibleWidget::loadBibles(QString initialId)
     {
         const QList<QStringList> candidates = openVerseCandidates();
 
+        // Hiding the results would hand their focus to the history list, which
+        // opens an entry when it gets the focus. Ask the window, because the
+        // settings dialog may be the active one.
+        QWidget *focused = window()->focusWidget();
+        if(focused && (focused == ui->search_results_list || focused == ui->hide_result_button))
+            ui->chapter_preview_list->setFocus();
+
         // The search results and the filter hold book names of the old translation
         ui->search_results_list->clear();
         search_results.clear();
@@ -242,6 +249,7 @@ void BibleWidget::updateOperatorBibleButton()
             text = name;
         if(text.length() > 10) // keep the button small
             text = text.left(9) + QChar(0x2026);
+        text.replace("&", "&&"); // a single one would mark a shortcut
         ui->btnOperatorBible->setText(text);
         ui->btnOperatorBible->setToolTip(tr("Operator Bible: %1 (click for the next one)").arg(name));
         ui->btnOperatorBible->setEnabled(true);

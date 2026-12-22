@@ -1042,6 +1042,8 @@ void Settings::saveSettings()
     pset += "\nboundType = " + QString::number(slideSets.boundType);
     pset += "\nboundWidth = " + QString::number(slideSets.boundWidth);
 
+    // One transaction, so that saving during a service is one disk write
+    QSqlDatabase::database().transaction();
     sq.exec(QString("UPDATE Settings SET sets = '%1' WHERE type = 'general'").arg(gset));
     sq.exec(QString("UPDATE Settings SET sets = '%1' WHERE type = 'spMain'").arg(spset));
     sq.exec(QString("UPDATE Settings SET sets = '%1' WHERE type = 'bible1'").arg(b1set));
@@ -1049,6 +1051,7 @@ void Settings::saveSettings()
     sq.exec(QString("UPDATE Settings SET sets = '%1' WHERE type = 'bible3'").arg(b3set));
     sq.exec(QString("UPDATE Settings SET sets = '%1' WHERE type = 'bible4'").arg(b4set));
     sq.exec(QString("UPDATE Settings SET sets = '%1' WHERE type = 'pix'").arg(pset));
+    QSqlDatabase::database().commit();
 }
 
 void Settings::saveNewSettings()
