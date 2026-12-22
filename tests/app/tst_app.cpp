@@ -60,6 +60,18 @@ void run(const QString &sql)
     QVERIFY2(q.exec(sql), qPrintable(q.lastError().text()));
 }
 
+void runInFile(const QString &path, const QString &sql)
+{
+    {
+        QSqlDatabase db = QSqlDatabase::addDatabase("QSQLITE", "change");
+        db.setDatabaseName(path);
+        QVERIFY(db.open());
+        QSqlQuery q(db);
+        QVERIFY2(q.exec(sql), qPrintable(q.lastError().text()));
+    }
+    QSqlDatabase::removeDatabase("change");
+}
+
 } // namespace
 
 class AppTest : public QObject
@@ -85,8 +97,6 @@ private slots:
     void failedOverwriteKeepsTheFile();
     void failedSaveStopsClosing_data();
     void failedSaveStopsClosing();
-    void listWithoutFileIsAskedAbout_data();
-    void listWithoutFileIsAskedAbout();
     void listWithoutFileIsSavedBeforeClosing();
     void emptyListIsNotAskedAbout();
     void failedOpenKeepsTheSchedule_data();
@@ -140,8 +150,7 @@ QStringList AppTest::names(const QList<Schedule> &items)
 QStringList AppTest::namesInFile(const QString &path)
 {
     SoftProjector window;
-    window.schedule_file_path = path;
-    window.openSchedule();
+    window.openSchedule(path);
     return names(window.schedule);
 }
 
@@ -333,8 +342,7 @@ void AppTest::scheduleKeepsEveryName()
     }
 
     SoftProjector window;
-    window.schedule_file_path = path;
-    window.openSchedule();
+    window.openSchedule(path);
     QCOMPARE(names(window.schedule), saved);
     QCOMPARE(window.schedule.at(0).song.title, QString("Amazing Grace"));
     QCOMPARE(window.schedule.at(1).song.title, QString("I'll Fly Away"));
@@ -420,17 +428,6 @@ void AppTest::failedSaveStaysUnsaved()
 void AppTest::saveThatStopsHalfwayChangesNothing()
 {
     const QString path = dir.filePath("halfway.spsc");
-    const auto change = [&path](const QString &sql) {
-        {
-            QSqlDatabase db = QSqlDatabase::addDatabase("QSQLITE", "change");
-            db.setDatabaseName(path);
-            QVERIFY(db.open());
-            QSqlQuery q(db);
-            QVERIFY2(q.exec(sql), qPrintable(q.lastError().text()));
-        }
-        QSqlDatabase::removeDatabase("change");
-    };
-
     SoftProjector window;
     window.schedule_file_path = path;
     addSong(window, "Amazing Grace");
@@ -441,7 +438,7 @@ void AppTest::saveThatStopsHalfwayChangesNothing()
     video.fileName = "Greeting.mp4";
     addSong(window, "Holy, Holy, Holy");
     window.addToShcedule(video);
-    change("ALTER TABLE media RENAME COLUMN path TO other");
+    runInFile(path, "ALTER TABLE media RENAME COLUMN path TO other");
 
     DialogAnswers answers;
     window.saveSchedule(false);
@@ -449,7 +446,7 @@ void AppTest::saveThatStopsHalfwayChangesNothing()
     QVERIFY(!window.is_schedule_saved);
     QCOMPARE(namesInFile(path), inFile);
 
-    change("ALTER TABLE media RENAME COLUMN other TO path");
+    runInFile(path, "ALTER TABLE media RENAME COLUMN other TO path");
     window.saveSchedule(false);
     QVERIFY(window.is_schedule_saved);
     QCOMPARE(namesInFile(path), names(window.schedule));
@@ -543,23 +540,30 @@ void AppTest::failedOverwriteKeepsTheFile()
     QCOMPARE(QDir(dir.path()).entryList({"last week*"}), QStringList({"last week.spsc", "last week.spsc.new"}));
 }
 
-// "Do you want to save?" answered with yes, and the save fails: the schedule
-// must stay open instead of being thrown away.
+// "Do you want to save?" answered with yes, and nothing is saved: the save fails,
+// or the list has no file yet and the file dialog is cancelled. The schedule must
+// stay open instead of being thrown away.
 void AppTest::failedSaveStopsClosing_data()
 {
     QTest::addColumn<QString>("action");
-    QTest::newRow("new schedule") << "on_actionNewSchedule_triggered";
-    QTest::newRow("open schedule") << "on_actionOpenSchedule_triggered";
-    QTest::newRow("close schedule") << "on_actionCloseSchedule_triggered";
-    QTest::newRow("close program") << "close";
+    QTest::addColumn<bool>("hasFile");
+    for (bool hasFile : {true, false}) {
+        const char *file = hasFile ? "with a file" : "never saved";
+        QTest::addRow("new schedule, %s", file) << "on_actionNewSchedule_triggered" << hasFile;
+        QTest::addRow("open schedule, %s", file) << "on_actionOpenSchedule_triggered" << hasFile;
+        QTest::addRow("close schedule, %s", file) << "on_actionCloseSchedule_triggered" << hasFile;
+        QTest::addRow("close program, %s", file) << "close" << hasFile;
+    }
 }
 
 void AppTest::failedSaveStopsClosing()
 {
     QFETCH(QString, action);
+    QFETCH(bool, hasFile);
 
     SoftProjector window;
-    window.schedule_file_path = dir.filePath("no such folder/service.spsc");
+    if (hasFile)
+        window.schedule_file_path = dir.filePath("no such folder/service.spsc");
     addSong(window, "Amazing Grace");
 
     DialogAnswers answers;
@@ -567,32 +571,7 @@ void AppTest::failedSaveStopsClosing()
         QVERIFY(!window.close());
     else
         QVERIFY(QMetaObject::invokeMethod(&window, action.toLatin1().constData()));
-    QCOMPARE(answers.messages.count(), 2); // the question, then the failure
-    QCOMPARE(window.schedule.count(), 1);
-    QVERIFY(!window.is_schedule_saved);
-}
-
-// A list that was never saved has no file yet. It must not be thrown away without
-// a question. Here the question is answered with yes, and the file dialog that
-// follows is cancelled, so the list has to stay.
-void AppTest::listWithoutFileIsAskedAbout_data()
-{
-    failedSaveStopsClosing_data();
-}
-
-void AppTest::listWithoutFileIsAskedAbout()
-{
-    QFETCH(QString, action);
-
-    SoftProjector window;
-    addSong(window, "Amazing Grace");
-
-    DialogAnswers answers;
-    if (action == "close")
-        QVERIFY(!window.close());
-    else
-        QVERIFY(QMetaObject::invokeMethod(&window, action.toLatin1().constData()));
-    QCOMPARE(answers.messages.count(), 1);
+    QCOMPARE(answers.messages.count(), hasFile ? 2 : 1); // the question, then the failure
     QCOMPARE(window.schedule.count(), 1);
     QVERIFY(!window.is_schedule_saved);
 }
@@ -629,7 +608,8 @@ void AppTest::failedOpenKeepsTheSchedule_data()
 {
     QTest::addColumn<QString>("kind");
     QTest::addColumn<bool>("saved");
-    for (const char *kind : {"another version", "no schedule in it", "not a schedule", "locked"}) {
+    for (const char *kind : {"another version", "no schedule in it", "songs are missing",
+                             "not a schedule", "locked"}) {
         QTest::addRow("%s, list saved", kind) << kind << true;
         QTest::addRow("%s, list not saved", kind) << kind << false;
     }
@@ -642,16 +622,16 @@ void AppTest::failedOpenKeepsTheSchedule()
 
     const QString bad = dir.filePath("bad.spsc");
     QFile::remove(bad);
-    if (kind == "another version" || kind == "no schedule in it") {
-        {
-            QSqlDatabase db = QSqlDatabase::addDatabase("QSQLITE", "bad");
-            db.setDatabaseName(bad);
-            QVERIFY(db.open());
-            QSqlQuery q(db);
-            QVERIFY(q.exec("CREATE TABLE other (id INTEGER)"));
-            QVERIFY(q.exec(kind == "another version" ? "PRAGMA user_version = 3" : "PRAGMA user_version = 2"));
-        }
-        QSqlDatabase::removeDatabase("bad");
+    if (kind == "another version") {
+        runInFile(bad, "PRAGMA user_version = 3");
+    } else if (kind == "no schedule in it") {
+        runInFile(bad, "PRAGMA user_version = 2");
+    } else if (kind == "songs are missing") {
+        SoftProjector other;
+        other.schedule_file_path = bad;
+        addSong(other, "Lost");
+        other.saveSchedule(true);
+        runInFile(bad, "DROP TABLE song");
     } else {
         QFile file(bad);
         QVERIFY(file.open(QFile::WriteOnly));
@@ -666,6 +646,7 @@ void AppTest::failedOpenKeepsTheSchedule()
     window.schedule_file_path = path;
     addSong(window, "Amazing Grace");
     window.saveSchedule(true);
+    window.updateWindowText(); // as the menu does after saving
     if (!saved)
         addSong(window, "Holy, Holy, Holy");
     const QStringList list = names(window.schedule);

@@ -230,7 +230,7 @@ private slots:
     void on_actionSaveScheduleAs_triggered();
     void on_actionCloseSchedule_triggered();
     bool hasUnsavedSchedule() const;
-    bool openSchedule();
+    void openSchedule(const QString &path);
     bool saveSchedule(bool overWrite);
     bool saveScheduleNew(QSqlQuery &q);
     bool saveScheduleItem(QSqlQuery &q, int index);
