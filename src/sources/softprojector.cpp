@@ -93,6 +93,7 @@ SoftProjector::SoftProjector(QWidget *parent)
             this, SLOT(setChapterList(QStringList, QString, QItemSelection)));
     connect(bibleWidget, SIGNAL(setArrowCursor()), this, SLOT(setArrowCursor()));
     connect(bibleWidget, SIGNAL(setWaitCursor()), this, SLOT(setWaitCursor()));
+    connect(bibleWidget, SIGNAL(operatorBibleChanged(QString)), this, SLOT(setOperatorBible(QString)));
     connect(songWidget, SIGNAL(sendSong(Song, int)), this, SLOT(setSongList(Song, int)));
     connect(songWidget, SIGNAL(setArrowCursor()), this, SLOT(setArrowCursor()));
     connect(songWidget, SIGNAL(setWaitCursor()), this, SLOT(setWaitCursor()));
@@ -422,6 +423,15 @@ void SoftProjector::updateSetting(GeneralSettings &g, Theme &t, SlideShowSetting
     theme.bible2.versions = mySettings.bibleSets2;
     theme.bible3.versions = mySettings.bibleSets3;
     theme.bible4.versions = mySettings.bibleSets4;
+}
+
+void SoftProjector::setOperatorBible(QString id)
+{
+    // The operator switched their own translation in the Bible tab. Save it at
+    // once, so it survives a crash. The audience's Bibles do not change.
+    mySettings.bibleSets.setOperatorBible(id);
+    theme.bible.versions = mySettings.bibleSets;
+    mySettings.saveSettings();
 }
 
 void SoftProjector::applySetting(GeneralSettings &g, Theme &t, SlideShowSettings &s,
@@ -2039,8 +2049,8 @@ void SoftProjector::on_listWidgetSchedule_doubleClicked(const QModelIndex &index
     if(s.stype == "bible")
     {
         ui->projectTab->setCurrentIndex(0);
-        bibleWidget->setSelectedHistory(s.bible);
-        bibleWidget->sendToProjector(true);
+        if(bibleWidget->setSelectedHistory(s.bible))
+            bibleWidget->sendToProjector(true);
     }
     else if(s.stype == "song")
     {

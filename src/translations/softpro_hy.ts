@@ -573,6 +573,10 @@ Results</source>
         <source>Please enter search text</source>
         <translation>Խնդրում եմ մուտքագրեք որոնման տեքստը</translation>
     </message>
+    <message>
+        <source>Operator Bible: %1 (click for the next one)</source>
+        <translation type="unfinished"></translation>
+    </message>
 </context>
 <context>
     <name>MediaWidget</name>

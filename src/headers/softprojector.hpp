@@ -143,6 +143,7 @@ private:
 
 private slots:
     void showDisplayScreen(bool show);
+    void setOperatorBible(QString id);
 
     void applySetting(GeneralSettings &g, Theme &t, SlideShowSettings &s,
                       BibleVersionSettings &b1, BibleVersionSettings &b2,

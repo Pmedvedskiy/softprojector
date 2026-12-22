@@ -1118,6 +1118,10 @@ Try changing primary Bible and reopen project file.</source>
         <translation type="obsolete">Nepodařilo se najít nějaký nebo všechny verše Bible v souboru v současné hlavní Bibli.
 Zkuste změnit hlavní Bibli a otevřete soubor s projektem znovu.</translation>
     </message>
+    <message>
+        <source>Operator Bible: %1 (click for the next one)</source>
+        <translation type="unfinished"></translation>
+    </message>
 </context>
 <context>
     <name>BiblesModel</name>

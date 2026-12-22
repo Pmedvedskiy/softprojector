@@ -36,7 +36,7 @@
 **How to apply:** When adding or touching any regex over text, add the option. Regression tests live in `tests/search/` (build and run steps in the `.pro` header); run them after touching search code.
 
 ## 2026-10-06 - Upstream's Qt 6 migration commits broke behaviour silently; run the test projects after every sync
-**Rule:** After merging upstream, build and run every project under `tests/` (search, songsearch, layout, wheelguard) before trusting the app, and treat any upstream commit titled "migrate" or "Migrage" as suspect.
+**Rule:** After merging upstream, build and run every project under `tests/` (search, songsearch, translation, layout, wheelguard) before trusting the app, and treat any upstream commit titled "migrate" or "Migrage" as suspect.
 **Why:** Two upstream migration commits changed semantics without changing behaviour visibly in English: b405594 made the search regexes ASCII-only (see the entry above), and 2c8f9a9 replaced the hex decode in `Settings::textToByt` with `text.toUtf8()`, so no saved splitter layout (including the Bible column widths added in May) was ever restored. The user reported both as "search doesn't work" and "layout doesn't save".
 **How to apply:** The test projects pin both behaviours. Build steps are in each `.pro` header; `tests/common.pri` holds the shared source list.
 

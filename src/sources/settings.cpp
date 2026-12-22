@@ -768,6 +768,11 @@ BibleVersionSettings::BibleVersionSettings()
     settingsChanged = false;
 }
 
+void BibleVersionSettings::setOperatorBible(const QString &id)
+{
+    operatorBible = (id == primaryBible) ? "same" : id;
+}
+
 SlideShowSettings::SlideShowSettings()
 {
     expandSmall = true;

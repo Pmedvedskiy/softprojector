@@ -1029,6 +1029,10 @@ resutls:
 results.</source>
         <translation>Нічого не знайдено.</translation>
     </message>
+    <message>
+        <source>Operator Bible: %1 (click for the next one)</source>
+        <translation>Біблія оператора: %1 (натисніть для наступної)</translation>
+    </message>
 </context>
 <context>
     <name>BiblesModel</name>

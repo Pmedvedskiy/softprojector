@@ -1102,6 +1102,10 @@ Ergebnisse
 results.</source>
         <translation>Keine Such-Ergebnisse.</translation>
     </message>
+    <message>
+        <source>Operator Bible: %1 (click for the next one)</source>
+        <translation type="unfinished"></translation>
+    </message>
 </context>
 <context>
     <name>BiblesModel</name>

@@ -582,6 +582,10 @@ Results</source>
         <source>Please enter search text</source>
         <translation>Пожалуйста, введите текст для поиска</translation>
     </message>
+    <message>
+        <source>Operator Bible: %1 (click for the next one)</source>
+        <translation>Библия оператора: %1 (нажмите для следующей)</translation>
+    </message>
 </context>
 <context>
     <name>BiblesModel</name>

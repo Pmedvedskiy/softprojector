@@ -80,43 +80,27 @@ QString Bible::getBookName(int id)
     return book;
 }
 
-void Bible::getVerseRef(QString vId, QString &book, int &chapter, int &verse)
+bool Bible::getVerseRef(QString vId, QString &book, int &chapter, int &verse)
 {
-    if(vId.contains(","))
-        vId = vId.split(",").first();
-
+    // Returns false, and leaves the outputs alone, when the operator's Bible
+    // does not have the verse. Expects a single id.
     foreach(const BibleVerse &bv, operatorBible)
     {
         if(bv.verseId == vId)
         {
-            book = QString::number(bv.book);
-            chapter = bv.chapter;
-            verse = bv.verseNumber;
+            foreach (const BibleBook &bk, books)
+            {
+                if(bk.bookId.toInt() == bv.book)
+                {
+                    book = bk.book;
+                    chapter = bv.chapter;
+                    verse = bv.verseNumber;
+                    return true;
+                }
+            }
         }
     }
-
-    foreach (const BibleBook bk, books)
-    {
-        if(bk.bookId == book)
-            book = bk.book;
-    }
-}
-
-int Bible::getVerseNumberLast(QString vId)
-{
-    int vernum(0);
-    if(vId.contains(","))
-        vId = vId.split(",").last();
-
-    foreach(const BibleVerse &bv, operatorBible)
-    {
-        if(bv.verseId == vId)
-        {
-            vernum = bv.verseNumber;
-            break;
-        }
-    }
-    return vernum;
+    return false;
 }
 
 int Bible::getCurrentBookRow(QString book)
