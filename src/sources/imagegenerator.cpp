@@ -369,15 +369,16 @@ void ImageGenerator::drawBibleText(QPainter *painter, bool isShadow)
         // Draw the box behind each translation, now that its size is final
         if(m_bibleAddBKColorToText)
         {
-            const auto drawBox = [&](int boxTop, int textHeight)
+            const auto drawBox = [&](const QRect &text, const QRect &caption)
             {
-                painter->fillRect(QRect(0, boxTop+maxh-textHeight-left, w+(left*2), boxTop+maxh), m_bibleTextRecBKColor);
+                const QRect both = text.united(caption);
+                painter->fillRect(0, both.top()-left, m_screenSize.width(), both.height()+left+left, m_bibleTextRecBKColor);
             };
-            drawBox(top,trect1.height()+crect1.height());
+            drawBox(trect1,crect1);
             if(haveSecondary)
-                drawBox(top2,trect2.height()+crect2.height());
+                drawBox(trect2,crect2);
             if(haveTrinary)
-                drawBox(top3,trect3.height()+crect3.height());
+                drawBox(trect3,crect3);
         }
 
         m_isTextPrepared = true;

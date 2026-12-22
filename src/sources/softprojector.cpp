@@ -1329,6 +1329,8 @@ static void replaceDeletedBibles(BibleVersionSettings &sets)
 {
     QStringList ids;
     QSqlQuery sq("SELECT id FROM BibleVersions");
+    if(!sq.isActive())
+        return; // the list could not be read, which is not the same as no Bibles
     while(sq.next())
         ids.append(sq.value(0).toString());
 
@@ -2326,36 +2328,19 @@ bool SoftProjector::saveSchedule(bool overWrite)
     // Returns false when it could not be saved. Then the user has been told, and
     // the schedule and the file are as they were before.
     const QList<Schedule> before = schedule;
-    const QString replaced = schedule_file_path + ".old"; // the file being overwritten
-    bool replacing = false;
+    // A file that is overwritten stays until the new one is complete beside it
+    QString target = schedule_file_path;
+    while(overWrite && QFile::exists(target))
+        target += ".new";
+    const bool db_exist = QFile::exists(target);
     bool saved = false;
     QProgressDialog progress;
     progress.setMaximum(0);
     progress.setLabelText(tr("Saving schedule file..."));
     progress.show();
     {
-        bool db_exist = QFile::exists(schedule_file_path);
-        if(db_exist && overWrite)
-        {
-            QFile::remove(replaced);
-            if(!QFileInfo(schedule_file_path).isWritable()
-                    || !QFile::rename(schedule_file_path,replaced))
-            {
-                is_schedule_saved = false;
-                progress.close();
-                QMessageBox mb(this);
-                mb.setText(tr("An error has ocured when overwriting existing file.\n"
-                              "Please try again with different file name."));
-                mb.setIcon(QMessageBox::Information);
-                mb.setStandardButtons(QMessageBox::Ok);
-                mb.exec();
-                return false;
-            }
-            replacing = true;
-            db_exist = false;
-        }
         QSqlDatabase db = QSqlDatabase::addDatabase("QSQLITE","spsc");
-        db.setDatabaseName(schedule_file_path);
+        db.setDatabaseName(target);
         if(db.open() && db.transaction())
         {
             QSqlQuery sq(db);
@@ -2387,13 +2372,15 @@ bool SoftProjector::saveSchedule(bool overWrite)
         }
         db.close();
         if(!saved && !db_exist)
-            QFile::remove(schedule_file_path); // do not leave an empty file
+            QFile::remove(target); // do not leave an unfinished file
     }
     QSqlDatabase::removeDatabase("spsc");
-    if(replacing && saved)
-        QFile::remove(replaced);
-    else if(replacing)
-        QFile::rename(replaced,schedule_file_path);
+    if(saved && target != schedule_file_path)
+    {
+        saved = QFile::remove(schedule_file_path) && QFile::rename(target,schedule_file_path);
+        if(!saved && QFile::exists(schedule_file_path))
+            QFile::remove(target); // the old file could not be replaced
+    }
     is_schedule_saved = saved;
     progress.close();
 

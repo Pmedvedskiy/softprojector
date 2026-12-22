@@ -70,6 +70,7 @@ private slots:
     void backgroundIsNotCovered_data();
     void backgroundIsNotCovered();
     void colorBehindVersesStaysWithVerses();
+    void boxBehindVersesFitsTheText_data();
     void boxBehindVersesFitsTheText();
 
     void scheduleKeepsEveryName();
@@ -195,28 +196,54 @@ void AppTest::colorBehindVersesStaysWithVerses()
 }
 
 // The box behind a verse covers the text at its final size, not at the larger
-// sizes that were tried first. Here the verse may use the lower half of the
-// screen only, so the upper part must keep the plain color.
+// sizes that were tried first, wherever the text is aligned. Here the verses may
+// use the lower half of the screen only, so the upper part keeps the plain color.
+void AppTest::boxBehindVersesFitsTheText_data()
+{
+    QTest::addColumn<int>("alignment");
+    QTest::newRow("top") << 0;
+    QTest::newRow("middle") << 1;
+    QTest::newRow("bottom") << 2;
+}
+
 void AppTest::boxBehindVersesFitsTheText()
 {
+    QFETCH(int, alignment);
+
     ImageGenerator generator;
-    generator.setScreenSize(QSize(640, 480));
+    generator.setScreenSize(QSize(1280, 960));
 
     BibleSettings bible;
     bible.versions.primaryBible = "1";
+    bible.versions.secondaryBible = "2";
     bible.bibleAddBKColorToText = true;
     bible.bibleTextGenBKColor = Qt::blue;
     bible.bibleTextRecBKColor = Qt::red;
+    bible.textColor = Qt::white;
+    bible.useShadow = false;
+    bible.useBlurShadow = false;
     bible.screenUse = 50;
     bible.screenPosition = 1;
-    bible.textAlignmentV = 2;
+    bible.textAlignmentV = alignment;
     Verse verse;
-    verse.primary_text = QString("In the beginning was the Word. ").repeated(12);
-    verse.primary_caption = "John 1:1";
+    verse.primary_text = "Jesus wept."; // leaves most of its part of the screen free
+    verse.primary_caption = "John 11:35";
+    verse.secondary_text = QString("In the beginning was the Word. ").repeated(12);
+    verse.secondary_caption = "John 1:1";
 
     const QImage picture = generator.generateBibleImage(verse, bible).toImage();
-    QCOMPARE(picture.pixelColor(0, 100), QColor(Qt::blue));
-    QCOMPARE(picture.pixelColor(0, 470), QColor(Qt::red));
+    QCOMPARE(picture.pixelColor(0, 300), QColor(Qt::blue));
+    int rowsWithText = 0;
+    for (int y = 0; y < picture.height(); ++y) {
+        bool hasText = false;
+        for (int x = 0; x < picture.width() && !hasText; ++x)
+            hasText = picture.pixelColor(x, y) == QColor(Qt::white);
+        if (!hasText)
+            continue;
+        ++rowsWithText;
+        QVERIFY2(picture.pixelColor(0, y) == QColor(Qt::red), qPrintable(QString("row %1").arg(y)));
+    }
+    QVERIFY(rowsWithText > 50);
 }
 
 // A name with an apostrophe or a percent sign must come back from the file, both
@@ -424,19 +451,27 @@ void AppTest::failedOverwriteKeepsTheFile()
     window.saveSchedule(true);
     const QStringList lastWeek = namesInFile(path);
 
-    // SQLite cannot write while a folder has the name of its journal file
-    QVERIFY(QDir().mkdir(path + "-journal"));
+    // The new file is written beside the old one, under a name that is free.
+    // SQLite cannot write while a folder has the name of its journal file.
+    QFile backup(path + ".new");
+    QVERIFY(backup.open(QFile::WriteOnly));
+    backup.write("mine");
+    backup.close();
+    const QString journal = path + ".new.new-journal";
+    QVERIFY(QDir().mkdir(journal));
     addSong(window, "Holy, Holy, Holy");
     DialogAnswers answers;
     window.saveSchedule(true);
     QCOMPARE(answers.messages.count(), 1);
     QVERIFY(!window.is_schedule_saved);
 
-    QVERIFY(QDir().rmdir(path + "-journal"));
     QCOMPARE(namesInFile(path), lastWeek);
+    QVERIFY(QDir().rmdir(journal));
     window.saveSchedule(true);
+    QCOMPARE(answers.messages.count(), 1);
     QCOMPARE(namesInFile(path), names(window.schedule));
-    QVERIFY(!QFile::exists(path + ".old"));
+    QCOMPARE(backup.size(), 4);
+    QVERIFY(!QFile::exists(path + ".new.new"));
 }
 
 // "Do you want to save?" answered with yes, and the save fails: the schedule
