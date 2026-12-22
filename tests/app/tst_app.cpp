@@ -45,6 +45,8 @@ private slots:
 
     void scheduleKeepsEveryName();
 
+    void settingsReplaceADeletedBible();
+
 private:
     QTemporaryDir dir;
 };
@@ -186,6 +188,30 @@ void AppTest::scheduleKeepsEveryName()
     QCOMPARE(window.schedule.at(5).media.fileName, QString("Pastor's greeting.mp4"));
     QCOMPARE(window.schedule.at(6).song.title, QString("Jesus' Blood"));
     QCOMPARE(window.schedule.at(7).announce.title, QString("Women's meeting"));
+}
+
+// OK in Settings must not leave a screen without a Bible because the one it
+// used was deleted. The first installed Bible takes its place.
+void AppTest::settingsReplaceADeletedBible()
+{
+    run("INSERT INTO BibleVersions (id, bible_name) VALUES (3, 'King James')");
+    run("INSERT INTO BibleVersions (id, bible_name) VALUES (5, 'Synodal')");
+
+    BibleVersionSettings screens[4];
+    for (BibleVersionSettings &screen : screens)
+        screen.primaryBible = "4"; // deleted
+    BibleSettingWidget settings;
+    settings.setBibleVersions(screens[0], screens[1], screens[2], screens[3]);
+    settings.getBibleVersions(screens[0], screens[1], screens[2], screens[3]);
+    for (const BibleVersionSettings &screen : screens)
+        QCOMPARE(screen.primaryBible, QString("3"));
+
+    for (BibleVersionSettings &screen : screens)
+        screen.primaryBible = "5"; // still there
+    settings.setBibleVersions(screens[0], screens[1], screens[2], screens[3]);
+    settings.getBibleVersions(screens[0], screens[1], screens[2], screens[3]);
+    for (const BibleVersionSettings &screen : screens)
+        QCOMPARE(screen.primaryBible, QString("5"));
 }
 
 QTEST_MAIN(AppTest)
