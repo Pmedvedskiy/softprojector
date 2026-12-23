@@ -85,6 +85,7 @@ private slots:
     void videoPlaybackStateChanged(int state);
     void playbackStopped();
     void frameShown();
+    void cannotDraw(QQuickWindow::SceneGraphError, const QString &error);
 
 signals:
     void exitSlide();

@@ -72,6 +72,7 @@ private slots:
     void drawingChoice();
     void backgroundIsBlack();
     void logTellsWhatHappened();
+    void aChoiceThatCannotDrawIsTakenBack();
     void pictureStaysInsideTheMonitor();
 
 private:
@@ -147,6 +148,36 @@ void DisplayBorderTest::logTellsWhatHappened()
     qInfo().noquote() << "The log on this PC:\n" + log();
     QVERIFY(log().contains("graphics card: "));
 #endif
+}
+
+void DisplayBorderTest::aChoiceThatCannotDrawIsTakenBack()
+{
+    ProjectorDisplayScreen *screen = new ProjectorDisplayScreen; // see below
+    screen->show();
+    QVERIFY(QTest::qWaitForWindowExposed(screen));
+    QQuickView *view = nullptr;
+    const QWindowList windows = QGuiApplication::allWindows();
+    for (QWindow *window : windows) {
+        if (window->parent() && window->parent() == screen->windowHandle())
+            view = qobject_cast<QQuickView *>(window);
+    }
+    QVERIFY(view);
+
+    DisplayDrawing::setChoice("opengl");
+    int notes = 0;
+    QTimer closer;
+    connect(&closer, &QTimer::timeout, this, [&notes] {
+        if (QWidget *note = QApplication::activeModalWidget()) {
+            ++notes;
+            note->close();
+        }
+    });
+    closer.start(20);
+    emit view->sceneGraphError(QQuickWindow::ContextNotAvailable, "no OpenGL here");
+    emit view->sceneGraphError(QQuickWindow::ContextNotAvailable, "no OpenGL here");
+    QTRY_COMPARE(DisplayDrawing::choice(), QString("standard"));
+    QTRY_COMPARE(notes, 1);
+    screen->hide();
 }
 
 void DisplayBorderTest::pictureStaysInsideTheMonitor()

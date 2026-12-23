@@ -22,6 +22,7 @@
 #include "../headers/displaydrawing.hpp"
 #include "../headers/displaylog.hpp"
 #include "ui_projectordisplayscreen.h"
+#include <QMessageBox>
 #ifdef Q_OS_WIN
 #include <qpa/qplatformwindow_p.h>
 #include <qt_windows.h>
@@ -46,6 +47,10 @@ ProjectorDisplayScreen::ProjectorDisplayScreen(QWidget *parent) :
     black.setColor(QPalette::Window, Qt::black);
     setPalette(black);
     dispView->setColor(Qt::black);
+
+    // Without this Qt ends the program when it cannot draw. Queued, because the
+    // message box must not open in the middle of drawing.
+    connect(dispView, &QQuickWindow::sceneGraphError, this, &ProjectorDisplayScreen::cannotDraw, Qt::QueuedConnection);
 
     // Create Display object for retriaving signals back from the display screen
     QObject *dispObj = dispView->rootObject();
@@ -331,6 +336,21 @@ void ProjectorDisplayScreen::frameShown()
 {
     log("first picture, drawn with "
         + DisplayDrawing::apiName(dispView->rendererInterface()->graphicsApi()));
+}
+
+// A choice in Settings that this PC cannot do must not stay for the next start.
+void ProjectorDisplayScreen::cannotDraw(QQuickWindow::SceneGraphError, const QString &error)
+{
+    log("cannot draw: " + error);
+    DisplayDrawing::setChoice(DisplayDrawing::choices().first());
+
+    static bool told = false; // Qt reports it again at every try
+    if(told)
+        return;
+    told = true;
+    QMessageBox::warning(nullptr, "SoftProjector",
+                         tr("The display cannot be drawn on this computer. It is set back to Standard "
+                            "in Settings. Re-launch SoftProjector."));
 }
 
 void ProjectorDisplayScreen::log(const QString &what)
