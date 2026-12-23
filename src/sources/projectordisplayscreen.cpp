@@ -357,6 +357,16 @@ static void paintBorderBlack(HWND hwnd)
     }
 }
 
+// Whether the rectangle is meant to cover the monitor: exactly, with the border
+// outside it, or a few pixels off, because Qt rounds a size at a scale such as 1.5.
+static bool isAboutTheMonitor(const WINDOWPOS &pos, const RECT &monitor)
+{
+    const int slack = 4;
+    return qAbs(pos.x - monitor.left) <= slack && qAbs(pos.y - monitor.top) <= slack
+            && qAbs(pos.x + pos.cx - monitor.right) <= slack
+            && qAbs(pos.y + pos.cy - monitor.bottom) <= slack;
+}
+
 bool ProjectorDisplayScreen::nativeEvent(const QByteArray &eventType, void *message, qintptr *result)
 {
     const MSG *msg = static_cast<const MSG *>(message);
@@ -376,6 +386,27 @@ bool ProjectorDisplayScreen::nativeEvent(const QByteArray &eventType, void *mess
         // -1 tells Windows not to paint its own gray border over ours.
         *result = DefWindowProcW(msg->hwnd, WM_NCACTIVATE, msg->wParam, -1);
         return true;
+    case WM_WINDOWPOSCHANGING:
+    {
+        // setGeometry() on an open display, as when Settings moves it to another
+        // monitor, asks for the picture to cover the monitor and puts the border
+        // around it. Keep the window itself exactly as large as the monitor.
+        auto *pos = reinterpret_cast<WINDOWPOS *>(msg->lParam);
+        if(!bordered || (pos->flags & (SWP_NOMOVE | SWP_NOSIZE)))
+            break;
+        const RECT asked = { pos->x, pos->y, pos->x + pos->cx, pos->y + pos->cy };
+        MONITORINFO mi = {};
+        mi.cbSize = sizeof(mi);
+        if(GetMonitorInfoW(MonitorFromRect(&asked, MONITOR_DEFAULTTONEAREST), &mi)
+                && isAboutTheMonitor(*pos, mi.rcMonitor))
+        {
+            pos->x = mi.rcMonitor.left;
+            pos->y = mi.rcMonitor.top;
+            pos->cx = mi.rcMonitor.right - mi.rcMonitor.left;
+            pos->cy = mi.rcMonitor.bottom - mi.rcMonitor.top;
+        }
+        break;
+    }
     case WM_WINDOWPOSCHANGED:
     {
         const auto *pos = reinterpret_cast<const WINDOWPOS *>(msg->lParam);

@@ -193,10 +193,15 @@ void DisplayBorderTest::check(ProjectorDisplayScreen *screen, const char *action
 {
     QVERIFY2(QTest::qWaitForWindowExposed(screen), action);
 
-    // The size resetImGenSize() hands to the image generator. With a scale
-    // factor the native size need not be a whole number of Qt pixels.
-    if (qFuzzyCompare(screen->devicePixelRatio(), qreal(1)))
-        QTRY_COMPARE(screen->size(), QGuiApplication::primaryScreen()->size());
+    // With a scale factor the native size need not be a whole number of Qt
+    // pixels. The size is that of the picture, without the border.
+    if (qFuzzyCompare(screen->devicePixelRatio(), qreal(1))) {
+        QSize size = QGuiApplication::primaryScreen()->size();
+#ifdef Q_OS_WIN
+        size -= QSize(2, 2);
+#endif
+        QTRY_COMPARE(screen->size(), size);
+    }
 
 #ifdef Q_OS_WIN
     // Read anew every time: the native window may have been replaced.
