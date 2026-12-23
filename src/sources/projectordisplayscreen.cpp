@@ -366,12 +366,14 @@ void ProjectorDisplayScreen::frameShown()
 void ProjectorDisplayScreen::cannotDraw(QQuickWindow::SceneGraphError, const QString &error)
 {
     log("cannot draw: " + error);
-    DisplayDrawing::setChoice(DisplayDrawing::choices().first());
+    hide(); // it may be on top of the message, and it shows nothing
 
-    static bool told = false; // Qt reports it again at every try
+    // Qt reports it again at every try. By then another choice may be saved.
+    static bool told = false;
     if(told)
         return;
     told = true;
+    DisplayDrawing::setChoice(DisplayDrawing::choices().first());
     QMessageBox::warning(nullptr, "SoftProjector",
                          tr("The display cannot be drawn on this computer. It is set back to Standard "
                             "in Settings. Re-launch SoftProjector."));

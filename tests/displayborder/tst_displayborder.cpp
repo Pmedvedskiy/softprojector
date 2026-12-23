@@ -177,7 +177,14 @@ void DisplayBorderTest::aChoiceThatCannotDrawIsTakenBack()
     emit view->sceneGraphError(QQuickWindow::ContextNotAvailable, "no OpenGL here");
     QTRY_COMPARE(DisplayDrawing::choice(), QString("standard"));
     QTRY_COMPARE(notes, 1);
-    screen->hide();
+    QVERIFY(screen->isHidden());
+
+    // The next choice stays, also when the old one fails once more.
+    DisplayDrawing::setChoice("software");
+    emit view->sceneGraphError(QQuickWindow::ContextNotAvailable, "no OpenGL here");
+    QTest::qWait(50);
+    QCOMPARE(DisplayDrawing::choice(), QString("software"));
+    QCOMPARE(notes, 1);
 }
 
 void DisplayBorderTest::pictureStaysInsideTheMonitor()
