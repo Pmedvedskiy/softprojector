@@ -79,3 +79,8 @@
 **Rule:** Text the user typed goes into a query with `prepare()` and `addBindValue()`, never with `arg()` or `+`. Every `bool` member gets its value in the constructor.
 **Why:** `saveSchedule` put the song title into the SQL text, so "I'll Fly Away" broke the statement and the song was missing from the saved file, with no message because nothing checks `exec()`. `ImageGenerator` left three on/off values unset, so leftover memory could paint black over every background picture. Neither shows in a test with plain titles and clean memory.
 **How to apply:** Any new query or member. `tests/app` runs the whole program: put a title with an apostrophe in its fixtures, and build the object in memory full of ones to catch an unset value. The same fault is still in `song.cpp` and `editwidget.cpp` (songbook name) and in `mediawidget.cpp` (file name).
+
+## 2026-12-22 - Windows shows a new Qt Quick window white until its first picture
+**Rule:** Keep the black fill in `ProjectorDisplayScreen::eventFilter` and the black palette; `QQuickView::setColor` alone does not stop the flash.
+**Why:** Measured on a Windows runner by reading the middle pixel every millisecond: the rc7 window was white for about 130 ms at 10 of 10 first openings with OpenGL and 4 of 10 with Direct3D, the filled one at 0 of 20.
+**How to apply:** Any new window with a graphics surface that people in the room can see. Measure again after a Qt update: `tests/displayborder` draws in software and cannot show this flash.
