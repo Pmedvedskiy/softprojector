@@ -1,12 +1,15 @@
-// The full screen display window keeps a border, which stops Windows from
-// blanking the other monitor, but the border must lie outside the monitor:
-// the picture fills the screen and no frame shows on the projector.
+// The full screen display window covers its monitor, but the picture inside must
+// not: it stays one pixel smaller on every side, or Windows hands the monitor
+// over to it and the main monitor of the church PC goes black for a moment.
+// The border around the picture is black, so no frame shows on the projector.
+// Also here: the choice of what draws the display, and the display log.
 
 #include <QtTest>
 #include <QQuickWindow>
 #include <QScreen>
 
-#include "displayborder.hpp"
+#include "displaydrawing.hpp"
+#include "displaylog.hpp"
 #include "projectordisplayscreen.hpp"
 
 #ifdef Q_OS_WIN
@@ -44,6 +47,19 @@ QRect clientRect(HWND hwnd)
     return toQRect(r).translated(origin.x, origin.y);
 }
 
+// The colors on the four edges of the monitor, a sample every few pixels.
+QSet<COLORREF> borderColors(const QRect &monitor)
+{
+    QSet<COLORREF> colors;
+    HDC dc = GetDC(nullptr);
+    for (int x = monitor.left(); x <= monitor.right(); x += 50)
+        colors << GetPixel(dc, x, monitor.top()) << GetPixel(dc, x, monitor.bottom());
+    for (int y = monitor.top(); y <= monitor.bottom(); y += 50)
+        colors << GetPixel(dc, monitor.left(), y) << GetPixel(dc, monitor.right(), y);
+    ReleaseDC(nullptr, dc);
+    return colors;
+}
+
 } // namespace
 #endif
 
@@ -53,53 +69,88 @@ class DisplayBorderTest : public QObject
 
 private slots:
     void initTestCase();
-    void rule_data();
-    void rule();
-    void otherBorderWidths();
-    void borderStaysOutsideTheMonitor();
+    void cleanupTestCase();
+    void drawingChoice();
+    void backgroundIsBlack();
+    void logTellsWhatHappened();
+    void pictureStaysInsideTheMonitor();
 
 private:
     void check(ProjectorDisplayScreen *screen, const char *action);
+
+    QTemporaryDir dir;
 };
 
 void DisplayBorderTest::initTestCase()
 {
+    QVERIFY(dir.isValid());
+    // Keeps the settings of the person running the test out of it, where
+    // settings are files. On Windows they are in the registry.
+    QSettings::setPath(QSettings::NativeFormat, QSettings::UserScope, dir.path());
+
     // Neither the build runner nor the offscreen platform has a usable OpenGL,
     // and the border does not depend on it.
-    QQuickWindow::setGraphicsApi(QSGRendererInterface::Software);
+    QQuickWindow::setGraphicsApi(DisplayDrawing::graphicsApi("software"));
 }
 
-void DisplayBorderTest::rule_data()
+void DisplayBorderTest::cleanupTestCase()
 {
-    QTest::addColumn<QRect>("requested");
-    QTest::addColumn<QRect>("expected");
-    const QRect tv(1920, 0, 1280, 720);                  // the monitor in every row
-    QTest::newRow("exactly the monitor") << tv << QRect(1919, -1, 1282, 722);
-    QTest::newRow("already enlarged") << QRect(1919, -1, 1282, 722) << QRect(1919, -1, 1282, 722);
-    // Qt rounds when it converts a scaled size, up or down.
-    QTest::newRow("rounded up, enlarged") << QRect(1919, -1, 1283, 722) << QRect(1919, -1, 1282, 722);
-    QTest::newRow("rounded down, enlarged") << QRect(1919, -1, 1281, 721) << QRect(1919, -1, 1282, 722);
-    QTest::newRow("rounded down") << QRect(1920, 0, 1279, 719) << QRect(1919, -1, 1282, 722);
-    QTest::newRow("other size") << QRect(1920, 0, 800, 600) << QRect(1920, 0, 800, 600);
-    QTest::newRow("same size elsewhere") << QRect(0, 0, 1280, 720) << QRect(0, 0, 1280, 720);
+    QSettings("SoftProjector", "SoftProjector").remove("displayDrawing");
 }
 
-void DisplayBorderTest::rule()
+void DisplayBorderTest::drawingChoice()
 {
-    QFETCH(QRect, requested);
-    QFETCH(QRect, expected);
-    QCOMPARE(withBorderOutside(requested, QRect(1920, 0, 1280, 720), 1), expected);
+    QSettings("SoftProjector", "SoftProjector").remove("displayDrawing");
+    QCOMPARE(DisplayDrawing::choice(), QString("standard"));
+#ifdef Q_OS_WIN
+    QCOMPARE(DisplayDrawing::graphicsApi(DisplayDrawing::choice()), QSGRendererInterface::Direct3D11);
+#endif
+
+    DisplayDrawing::setChoice("opengl");
+    QCOMPARE(DisplayDrawing::graphicsApi(DisplayDrawing::choice()), QSGRendererInterface::OpenGL);
+    DisplayDrawing::setChoice("software");
+    QCOMPARE(DisplayDrawing::graphicsApi(DisplayDrawing::choice()), QSGRendererInterface::Software);
+
+    DisplayDrawing::setChoice("a choice of some later version");
+    QCOMPARE(DisplayDrawing::choice(), QString("standard"));
 }
 
-void DisplayBorderTest::otherBorderWidths()
+// Shown until the first picture is drawn: any other color is a flash.
+void DisplayBorderTest::backgroundIsBlack()
 {
-    const QRect tv(1920, 0, 1280, 720);
-    QCOMPARE(withBorderOutside(tv, tv, 2), QRect(1918, -2, 1284, 724));
-    // No monitor found: nothing to grow.
-    QCOMPARE(withBorderOutside(QRect(), QRect(), 1), QRect());
+    ProjectorDisplayScreen *screen = new ProjectorDisplayScreen; // see below
+    screen->resize(64, 48);
+    QCOMPARE(screen->grab().toImage().pixelColor(32, 24), QColor(Qt::black));
 }
 
-void DisplayBorderTest::borderStaysOutsideTheMonitor()
+void DisplayBorderTest::logTellsWhatHappened()
+{
+    DisplayLog::write("before start");
+    DisplayLog::start(dir.path());
+
+    ProjectorDisplayScreen *screen = new ProjectorDisplayScreen; // see below
+    screen->setObjectName("display 1");
+    screen->resize(64, 48);
+    const auto log = [this] {
+        QFile file(dir.filePath("display-log.txt"));
+        return file.open(QIODevice::ReadOnly) ? QString::fromUtf8(file.readAll()) : QString();
+    };
+    for (int time = 1; time <= 2; ++time) {
+        screen->show();
+        QTRY_COMPARE(log().count("display 1: first picture, drawn with no graphics card"), time);
+        screen->hide();
+        QCOMPARE(log().count("display 1: opening"), time);
+        QCOMPARE(log().count("display 1: closed"), time);
+    }
+    QVERIFY(log().contains("screen: " + QGuiApplication::primaryScreen()->name()));
+    QVERIFY(!log().contains("before start"));
+#ifdef Q_OS_WIN
+    qInfo().noquote() << "The log on this PC:\n" + log();
+    QVERIFY(log().contains("graphics card: "));
+#endif
+}
+
+void DisplayBorderTest::pictureStaysInsideTheMonitor()
 {
     // Not deleted, only hidden at the end: this test is about the live window.
     ProjectorDisplayScreen *screen = new ProjectorDisplayScreen;
@@ -159,8 +210,13 @@ void DisplayBorderTest::check(ProjectorDisplayScreen *screen, const char *action
                       << ", isFullScreen " << screen->isFullScreen();
     QVERIFY2(!monitor.isEmpty(), action);
     QTRY_VERIFY2((GetWindowLongPtrW(hwnd, GWL_STYLE) & WS_CAPTION) == WS_BORDER, action);
-    QTRY_COMPARE(windowRect(hwnd), monitor.adjusted(-1, -1, 1, 1));
-    QTRY_COMPARE(clientRect(hwnd), monitor);
+    QTRY_COMPARE(windowRect(hwnd), monitor);
+    QTRY_COMPARE(clientRect(hwnd), monitor.adjusted(1, 1, -1, -1));
+    // The border as it is seen, active and not.
+    QTRY_COMPARE(borderColors(monitor), QSet<COLORREF>{RGB(0, 0, 0)});
+    SendMessageW(hwnd, WM_NCACTIVATE, FALSE, 0);
+    QTest::qWait(50);
+    QCOMPARE(borderColors(monitor), QSet<COLORREF>{RGB(0, 0, 0)});
 #endif
 }
 

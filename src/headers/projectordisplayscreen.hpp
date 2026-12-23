@@ -84,6 +84,7 @@ private slots:
     void videoDurationChanged(int duration);
     void videoPlaybackStateChanged(int state);
     void playbackStopped();
+    void frameShown();
 
 signals:
     void exitSlide();
@@ -98,6 +99,7 @@ signals:
 protected:
     void keyReleaseEvent(QKeyEvent *event);
     void showEvent(QShowEvent *event) override;
+    void hideEvent(QHideEvent *event) override;
 #ifdef Q_OS_WIN
     bool nativeEvent(const QByteArray &eventType, void *message, qintptr *result) override;
 #endif
@@ -110,6 +112,7 @@ private:
     bool backImSwitch1, textImSwitch1, backImSwitch2, textImSwitch2;
     bool isNewBack, back1to2, text1to2;
     int tranType,backType;
+    bool firstFrameLogged; // since the display was last opened
     QColor m_color;
    // DisplayControlsSettings mySettings;
 
