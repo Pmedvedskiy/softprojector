@@ -47,6 +47,7 @@ ProjectorDisplayScreen::ProjectorDisplayScreen(QWidget *parent) :
     black.setColor(QPalette::Window, Qt::black);
     setPalette(black);
     dispView->setColor(Qt::black);
+    dispView->installEventFilter(this);
 
     // Without this Qt ends the program when it cannot draw. Queued, because the
     // message box must not open in the middle of drawing.
@@ -324,6 +325,29 @@ void ProjectorDisplayScreen::showEvent(QShowEvent *event)
                      mi.rcMonitor.bottom - mi.rcMonitor.top,
                      SWP_NOZORDER | SWP_NOACTIVATE | SWP_FRAMECHANGED);
 #endif
+}
+
+bool ProjectorDisplayScreen::eventFilter(QObject *watched, QEvent *event)
+{
+    // The first time the picture window opens, Windows shows it white until the
+    // graphics card is ready to draw, about a tenth of a second. Fill it black
+    // before that starts. Once is enough: later it opens with its last picture.
+    if(watched == dispView && event->type() == QEvent::Expose && dispView->isExposed())
+    {
+        dispView->removeEventFilter(this);
+#ifdef Q_OS_WIN
+        const HWND hwnd = reinterpret_cast<HWND>(dispView->winId());
+        RECT all = {};
+        GetClientRect(hwnd, &all);
+        if(HDC dc = GetDC(hwnd))
+        {
+            FillRect(dc, &all, static_cast<HBRUSH>(GetStockObject(BLACK_BRUSH)));
+            ReleaseDC(hwnd, dc);
+            GdiFlush();
+        }
+#endif
+    }
+    return QWidget::eventFilter(watched, event);
 }
 
 void ProjectorDisplayScreen::hideEvent(QHideEvent *event)
