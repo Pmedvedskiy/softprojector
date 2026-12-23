@@ -379,21 +379,24 @@ void GeneralSettingWidget::on_checkBoxUseDarkTheme_clicked()
     msgBox.exec();
 }
 
+void GeneralSettingWidget::askForRelaunch()
+{
+    QMessageBox msgBox;
+    msgBox.setText(tr("Re-launch the application for the changes to take place."));
+    msgBox.exec();
+}
+
 void GeneralSettingWidget::on_comboBoxUiScale_activated(int index)
 {
     if(index < 0 || index >= uiScaleFactors.size())
         return;
     QSettings spSettings("SoftProjector", "SoftProjector");
     spSettings.setValue("uiScaleFactor", uiScaleFactors.at(index));
-    QMessageBox msgBox;
-    msgBox.setText(tr("Re-launch the application for the changes to take place."));
-    msgBox.exec();
+    askForRelaunch();
 }
 
 void GeneralSettingWidget::on_comboBoxDisplayDrawing_activated(int index)
 {
     DisplayDrawing::setChoice(DisplayDrawing::choices().value(index));
-    QMessageBox msgBox;
-    msgBox.setText(tr("Re-launch the application for the changes to take place."));
-    msgBox.exec();
+    askForRelaunch();
 }

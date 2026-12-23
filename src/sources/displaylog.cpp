@@ -57,25 +57,17 @@ void writeGraphicsCards()
         IDXGIOutput *output = nullptr;
         for(UINT n = 0; card->EnumOutputs(n, &output) == S_OK; ++n)
         {
-            DXGI_OUTPUT_DESC where = {};
-            output->GetDesc(&where);
-            QString line = "  output " + QString::fromWCharArray(where.DeviceName);
-            IDXGIOutput2 *output2 = nullptr;
-            if(SUCCEEDED(output->QueryInterface(__uuidof(IDXGIOutput2), reinterpret_cast<void **>(&output2))))
-            {
-                line += output2->SupportsOverlays() ? ", overlays" : ", no overlays";
-                output2->Release();
-            }
             IDXGIOutput6 *output6 = nullptr;
-            DXGI_OUTPUT_DESC1 color = {};
             if(SUCCEEDED(output->QueryInterface(__uuidof(IDXGIOutput6), reinterpret_cast<void **>(&output6))))
             {
-                if(SUCCEEDED(output6->GetDesc1(&color)))
-                    line += QString(", %1 bits%2").arg(color.BitsPerColor)
-                            .arg(color.ColorSpace == DXGI_COLOR_SPACE_RGB_FULL_G2084_NONE_P2020 ? ", HDR" : "");
+                DXGI_OUTPUT_DESC1 about = {};
+                output6->GetDesc1(&about);
+                DisplayLog::write(QString("  output %1, %2 bits%3%4")
+                                  .arg(QString::fromWCharArray(about.DeviceName)).arg(about.BitsPerColor)
+                                  .arg(about.ColorSpace == DXGI_COLOR_SPACE_RGB_FULL_G2084_NONE_P2020 ? ", HDR" : "",
+                                       output6->SupportsOverlays() ? ", overlays" : ""));
                 output6->Release();
             }
-            DisplayLog::write(line);
             output->Release();
         }
         card->Release();

@@ -127,10 +127,8 @@ int main(int argc, char *argv[])
             qputenv("QT_SCALE_FACTOR", QByteArray::number(uiScale));
     }
 
-    // Direct3D on Windows, unless Settings says otherwise. OpenGL was the
-    // standard in the 2.3.0 test versions, in the hope that it would stop the
-    // main monitor of the church PC from going black; it did not.
-    QQuickWindow::setGraphicsApi(DisplayDrawing::graphicsApi(DisplayDrawing::choice()));
+    // Direct3D on Windows, unless Settings says otherwise.
+    QQuickWindow::setGraphicsApi(DisplayDrawing::graphicsApi());
 
     QApplication a(argc, argv);
     a.setApplicationName("SoftProjector");

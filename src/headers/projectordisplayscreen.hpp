@@ -105,6 +105,8 @@ protected:
 #endif
 
 private:
+    void log(const QString &what);
+
     Ui::ProjectorDisplayScreen *ui;
     QQuickView *dispView;
     SpImageProvider *imProvider;
@@ -112,7 +114,6 @@ private:
     bool backImSwitch1, textImSwitch1, backImSwitch2, textImSwitch2;
     bool isNewBack, back1to2, text1to2;
     int tranType,backType;
-    bool firstFrameLogged; // since the display was last opened
     QColor m_color;
    // DisplayControlsSettings mySettings;
 

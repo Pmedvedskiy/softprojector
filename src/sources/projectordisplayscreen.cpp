@@ -47,9 +47,6 @@ ProjectorDisplayScreen::ProjectorDisplayScreen(QWidget *parent) :
     setPalette(black);
     dispView->setColor(Qt::black);
 
-    // Drawn on another thread, so the connection is queued to this one.
-    connect(dispView, &QQuickWindow::frameSwapped, this, &ProjectorDisplayScreen::frameShown, Qt::QueuedConnection);
-
     // Create Display object for retriaving signals back from the display screen
     QObject *dispObj = dispView->rootObject();
     connect(dispObj,SIGNAL(exitClicked()),this,SLOT(exitSlideClicked()));
@@ -64,7 +61,6 @@ ProjectorDisplayScreen::ProjectorDisplayScreen(QWidget *parent) :
 
     backImSwitch1 = backImSwitch2 = textImSwitch1 = textImSwitch2 = false;
     back1to2 = text1to2 = isNewBack = true;
-    firstFrameLogged = false;
     m_color.setRgb(0,0,0,0);// = QColor(QColor::black());
 }
 
@@ -284,15 +280,17 @@ void ProjectorDisplayScreen::videoPlaybackStateChanged(int state)
 void ProjectorDisplayScreen::showEvent(QShowEvent *event)
 {
     QWidget::showEvent(event);
-    firstFrameLogged = false;
-    DisplayLog::write(QString("%1: opening").arg(objectName()));
+    log("opening");
+    // Only the first picture is logged. It is drawn on another thread.
+    connect(dispView, &QQuickWindow::frameSwapped, this, &ProjectorDisplayScreen::frameShown,
+            Qt::ConnectionType(Qt::QueuedConnection | Qt::SingleShotConnection | Qt::UniqueConnection));
 #ifdef Q_OS_WIN
     // Keep a WS_BORDER style on the full screen display window. The window is
     // as large as its monitor, so the picture inside the border is one pixel
-    // smaller on every side and never covers the monitor. A picture that does
-    // cover it made the main monitor of the church PC go black for a moment
-    // whenever the display opened or closed, also with the border outside the
-    // monitor. nativeEvent() paints the border black, so it is not seen.
+    // smaller on every side and never covers the monitor: with every version
+    // where it did, the main monitor of the church PC went black for a moment
+    // (LESSONS.md, "the picture must not cover the whole monitor").
+    // nativeEvent() paints the border black, so it is not seen.
     // Set at every show, because the native window can be a new one.
     QWindow *w = windowHandle();
     auto *ww = w ? w->nativeInterface<QNativeInterface::Private::QWindowsWindow>() : nullptr;
@@ -326,16 +324,18 @@ void ProjectorDisplayScreen::showEvent(QShowEvent *event)
 void ProjectorDisplayScreen::hideEvent(QHideEvent *event)
 {
     QWidget::hideEvent(event);
-    DisplayLog::write(QString("%1: closed").arg(objectName()));
+    log("closed");
 }
 
 void ProjectorDisplayScreen::frameShown()
 {
-    if(firstFrameLogged)
-        return;
-    firstFrameLogged = true;
-    DisplayLog::write(QString("%1: first picture, drawn with %2").arg(objectName(),
-                      DisplayDrawing::apiName(dispView->rendererInterface()->graphicsApi())));
+    log("first picture, drawn with "
+        + DisplayDrawing::apiName(dispView->rendererInterface()->graphicsApi()));
+}
+
+void ProjectorDisplayScreen::log(const QString &what)
+{
+    DisplayLog::write(objectName() + ": " + what);
 }
 
 #ifdef Q_OS_WIN
@@ -379,14 +379,14 @@ bool ProjectorDisplayScreen::nativeEvent(const QByteArray &eventType, void *mess
     case WM_WINDOWPOSCHANGED:
     {
         const auto *pos = reinterpret_cast<const WINDOWPOS *>(msg->lParam);
-        DisplayLog::write(QString("%1: window at %2,%3 size %4x%5%6%7").arg(objectName())
-                          .arg(pos->x).arg(pos->y).arg(pos->cx).arg(pos->cy)
-                          .arg(pos->flags & SWP_SHOWWINDOW ? " shown" : "",
-                               pos->flags & SWP_HIDEWINDOW ? " hidden" : ""));
+        log(QString("window at %1,%2 size %3x%4%5%6")
+            .arg(pos->x).arg(pos->y).arg(pos->cx).arg(pos->cy)
+            .arg(pos->flags & SWP_SHOWWINDOW ? " shown" : "",
+                 pos->flags & SWP_HIDEWINDOW ? " hidden" : ""));
         break;
     }
     case WM_DISPLAYCHANGE:
-        DisplayLog::write(QString("%1: Windows reports a changed screen mode").arg(objectName()));
+        log("Windows reports a changed screen mode");
         break;
     default:
         break;

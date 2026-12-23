@@ -22,12 +22,13 @@ void DisplayDrawing::setChoice(const QString &name)
     QSettings("SoftProjector", "SoftProjector").setValue(key, name);
 }
 
-QSGRendererInterface::GraphicsApi DisplayDrawing::graphicsApi(const QString &choice)
+QSGRendererInterface::GraphicsApi DisplayDrawing::graphicsApi()
 {
-    if(choice == "software")
+    const QString name = choice();
+    if(name == "software")
         return QSGRendererInterface::Software;
 #ifdef Q_OS_WIN
-    if(choice != "opengl")
+    if(name != "opengl")
         return QSGRendererInterface::Direct3D11;
 #endif
     return QSGRendererInterface::OpenGL;

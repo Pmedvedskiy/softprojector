@@ -1,7 +1,6 @@
 // The full screen display window covers its monitor, but the picture inside must
-// not: it stays one pixel smaller on every side, or Windows hands the monitor
-// over to it and the main monitor of the church PC goes black for a moment.
-// The border around the picture is black, so no frame shows on the projector.
+// not (LESSONS.md says why): it stays one pixel smaller on every side, and the
+// border around it is black, so no frame shows on the projector.
 // Also here: the choice of what draws the display, and the display log.
 
 #include <QtTest>
@@ -90,7 +89,7 @@ void DisplayBorderTest::initTestCase()
 
     // Neither the build runner nor the offscreen platform has a usable OpenGL,
     // and the border does not depend on it.
-    QQuickWindow::setGraphicsApi(DisplayDrawing::graphicsApi("software"));
+    QQuickWindow::setGraphicsApi(QSGRendererInterface::Software);
 }
 
 void DisplayBorderTest::cleanupTestCase()
@@ -103,13 +102,13 @@ void DisplayBorderTest::drawingChoice()
     QSettings("SoftProjector", "SoftProjector").remove("displayDrawing");
     QCOMPARE(DisplayDrawing::choice(), QString("standard"));
 #ifdef Q_OS_WIN
-    QCOMPARE(DisplayDrawing::graphicsApi(DisplayDrawing::choice()), QSGRendererInterface::Direct3D11);
+    QCOMPARE(DisplayDrawing::graphicsApi(), QSGRendererInterface::Direct3D11);
 #endif
 
     DisplayDrawing::setChoice("opengl");
-    QCOMPARE(DisplayDrawing::graphicsApi(DisplayDrawing::choice()), QSGRendererInterface::OpenGL);
+    QCOMPARE(DisplayDrawing::graphicsApi(), QSGRendererInterface::OpenGL);
     DisplayDrawing::setChoice("software");
-    QCOMPARE(DisplayDrawing::graphicsApi(DisplayDrawing::choice()), QSGRendererInterface::Software);
+    QCOMPARE(DisplayDrawing::graphicsApi(), QSGRendererInterface::Software);
 
     DisplayDrawing::setChoice("a choice of some later version");
     QCOMPARE(DisplayDrawing::choice(), QString("standard"));

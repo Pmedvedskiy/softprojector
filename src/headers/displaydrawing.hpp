@@ -14,7 +14,7 @@ QStringList choices();                // in the order Settings shows them, stand
 QString choice();                     // the saved one, or the standard
 void setChoice(const QString &name);
 
-QSGRendererInterface::GraphicsApi graphicsApi(const QString &choice);
+QSGRendererInterface::GraphicsApi graphicsApi(); // for the saved choice
 QString apiName(QSGRendererInterface::GraphicsApi api); // for the display log
 
 } // namespace DisplayDrawing

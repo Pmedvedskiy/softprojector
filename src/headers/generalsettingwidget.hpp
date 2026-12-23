@@ -38,6 +38,8 @@ public:
     ~GeneralSettingWidget();
 
 private:
+    void askForRelaunch();
+
     Ui::GeneralSettingWidget *ui;
     GeneralSettings mySettings;
     Settings allSetings;
