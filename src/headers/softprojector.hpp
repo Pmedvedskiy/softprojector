@@ -61,6 +61,7 @@ enum PresentationType
 class SoftProjector : public QMainWindow
 {
     Q_OBJECT
+    friend class AppTest; // tests/app saves and opens schedules without the file dialogs
 
 public:
     SoftProjector(QWidget *parent = 0);
@@ -143,6 +144,7 @@ private:
 
 private slots:
     void showDisplayScreen(bool show);
+    void setOperatorBible(QString id);
 
     void applySetting(GeneralSettings &g, Theme &t, SlideShowSettings &s,
                       BibleVersionSettings &b1, BibleVersionSettings &b2,

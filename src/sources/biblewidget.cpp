@@ -65,6 +65,7 @@ void BibleWidget::changeEvent(QEvent *e)
     switch (e->type()) {
     case QEvent::LanguageChange:
         ui->retranslateUi(this);
+        updateOperatorBibleButton();
         break;
     default:
         break;
@@ -90,16 +91,192 @@ void BibleWidget::loadBibles(QString initialId)
     else
         ui->btnLive->setEnabled(true);
 
-    // Check if primary bible is different that what has been loaded already
-    // If it is different, then reload the bible list
+    // Check if operator bible is different that what has been loaded already
+    // If it is different, then reload the bible list and open the same verse again
     if(initialId!=mySettings.operatorBible)
     {
+        const QList<QStringList> candidates = openVerseCandidates();
+
+        // The search results and the filter hold book names of the old translation
+        ui->search_results_list->clear();
+        search_results.clear();
+        if(!ui->hide_result_button->isHidden())
+            on_hide_result_button_clicked();
+        {
+            // Without the blocker the filter would jump to the first book
+            QSignalBlocker blocker(ui->lineEditBook);
+            ui->lineEditBook->clear();
+        }
+
         bible.setBiblesId(mySettings.operatorBible);
         bible.loadOperatorBible();
+
+        // Two translations can share book names, so the cached chapter must go
+        currentBook.clear();
+
         ui->listBook->clear();
         ui->listBook->addItems(bible.getBooks());
-        ui->listBook->setCurrentRow(0);
+
+        int opened(0);
+        while(opened<candidates.count() && !openVerses(candidates.at(opened)))
+            ++opened;
+        if(opened == candidates.count())
+            ui->listBook->setCurrentRow(0);
+
+        // Not the verse that was open: look for that one again at the next switch
+        if(opened > 0)
+            missing_ids = candidates.first();
     }
+
+    updateOperatorBibleButton();
+}
+
+QList<QStringList> BibleWidget::openVerseCandidates()
+{
+    // What to look for in another translation, best first: the ids of the open
+    // verses, then those of the other verses of the chapter, nearest first.
+    // A verse that was not found and still is the last one opened comes first.
+    QList<QStringList> candidates;
+    if(!missing_ids.isEmpty())
+        candidates << missing_ids;
+    const int count = ui->chapter_preview_list->count();
+    if(count == 0 || count != bible.previewIdList.count())
+        return candidates;
+
+    QStringList openIds;
+    int first(-1);
+    for(int i(0); i<count; ++i)
+    {
+        if(ui->chapter_preview_list->item(i)->isSelected())
+        {
+            if(first == -1)
+                first = i;
+            openIds << bible.previewIdList.at(i);
+        }
+    }
+    if(first == -1)
+    {
+        first = qMax(0, ui->chapter_preview_list->currentRow());
+        openIds << bible.previewIdList.at(first);
+    }
+    const int last = first + openIds.count() - 1; // the list selects contiguous rows only
+    candidates << openIds;
+
+    for(int distance(1); distance<count; ++distance)
+    {
+        if(first-distance >= 0)
+            candidates << QStringList(bible.previewIdList.at(first-distance));
+        if(first+distance > last && first+distance < count)
+            candidates << QStringList(bible.previewIdList.at(first+distance));
+    }
+    return candidates;
+}
+
+bool BibleWidget::openVerses(const QStringList &ids)
+{
+    // Opens and selects the verses with these ids in the operator's Bible.
+    // Returns false and changes nothing when it has none of them.
+
+    // The id of a merged verse is several ids joined with commas
+    const QStringList verse_ids = ids.join(",").split(",", Qt::SkipEmptyParts);
+
+    const QStringList all_books = bible.getBooks();
+    int book_row(-1), chapter(0);
+    foreach (const QString &id, verse_ids)
+    {
+        int row(-1);
+        if(bible.getVerseRef(id,row,chapter)
+                && chapter >= 1 && chapter <= bible.books.at(row).chapterCount)
+        {
+            book_row = row;
+            break;
+        }
+    }
+    if(book_row == -1)
+        return false;
+
+    if(ui->listBook->count() != all_books.count())
+    {
+        ui->listBook->clear();
+        ui->listBook->addItems(all_books);
+    }
+    ui->listBook->setCurrentRow(book_row);
+    ui->listChapterNum->setCurrentRow(chapter-1);
+
+    // Find the rows by id: the row is not always the verse number minus one
+    int first(-1), last(-1);
+    const int count = qMin(ui->chapter_preview_list->count(), int(bible.previewIdList.count()));
+    for(int i(0); i<count; ++i)
+    {
+        foreach (const QString &id, bible.previewIdList.at(i).split(","))
+        {
+            if(verse_ids.contains(id))
+            {
+                if(first == -1)
+                    first = i;
+                last = i;
+                break;
+            }
+        }
+    }
+    if(first == -1)
+        return false;
+
+    // Set the current row first, because its handlers reset the selection
+    ui->chapter_preview_list->setCurrentRow(first);
+    QAbstractItemModel *rows = ui->chapter_preview_list->model();
+    ui->chapter_preview_list->selectionModel()->select(
+                QItemSelection(rows->index(first,0), rows->index(last,0)),
+                QItemSelectionModel::ClearAndSelect);
+    return true;
+}
+
+void BibleWidget::updateOperatorBibleButton()
+{
+    QSqlQuery sq;
+    sq.prepare("SELECT bible_name, abbreviation FROM BibleVersions WHERE id = ?");
+    sq.addBindValue(mySettings.operatorBible);
+    if(sq.exec() && sq.first())
+    {
+        const QString name = sq.value(0).toString().trimmed();
+        QString text = sq.value(1).toString().trimmed();
+        if(text.isEmpty())
+            text = name;
+        if(text.length() > 10) // keep the button small
+            text = text.left(9) + QChar(0x2026);
+        text.replace("&", "&&"); // a single one would mark a shortcut
+        ui->btnOperatorBible->setText(text);
+        ui->btnOperatorBible->setToolTip(tr("Operator Bible: %1 (click for the next one)").arg(name));
+        ui->btnOperatorBible->setEnabled(true);
+    }
+    else
+    {
+        ui->btnOperatorBible->setText("-");
+        ui->btnOperatorBible->setToolTip("");
+        ui->btnOperatorBible->setEnabled(false);
+    }
+}
+
+void BibleWidget::on_btnOperatorBible_clicked()
+{
+    // Same query as the Bible lists in the settings, so the order is the same.
+    // It is read at every click because Bibles can be added and removed.
+    QStringList ids;
+    QSqlQuery sq;
+    sq.exec("SELECT bible_name, id FROM BibleVersions");
+    while(sq.next())
+        ids << sq.value(1).toString();
+    if(ids.isEmpty())
+        return;
+
+    const QString old_id = mySettings.operatorBible;
+    const QString new_id = ids.at((ids.indexOf(old_id) + 1) % ids.count());
+    if(new_id == old_id)
+        return;
+
+    mySettings.operatorBible = new_id;
+    loadBibles(old_id);
+    emit operatorBibleChanged(new_id);
 }
 
 void BibleWidget::on_listBook_currentTextChanged(QString currentText)
@@ -177,6 +354,8 @@ bool BibleWidget::eventFilter(QObject *object, QEvent *event)
 
 void BibleWidget::on_chapter_preview_list_currentRowChanged(int currentRow)
 {
+    if(currentRow >= 0)
+        missing_ids.clear(); // another verse was opened since
     ui->verse_ef->setText(QString::number(currentRow+1));
 }
 
@@ -188,10 +367,11 @@ void BibleWidget::on_chapter_preview_list_doubleClicked(QModelIndex index)
 
 void BibleWidget::sendToProjector(bool add_to_history)
 {
-    bible.currentIdList = bible.previewIdList;
     QItemSelection selectedItems = ui->chapter_preview_list->selectionModel()->selection();
     if(selectedItems.count())
     {
+        // Only with a selection: the live panel looks up its rows in this list
+        bible.currentIdList = bible.previewIdList;
         // Get the caption string to show above the show list (right-most list)
         QString cap = QString("%1 %2").arg(ui->listBook->currentItem()->text()).arg(ui->listChapterNum->currentItem()->text());
         emit goLive(bible.verseList, cap,selectedItems);
@@ -337,6 +517,8 @@ void BibleWidget::on_search_button_clicked()
     emit setWaitCursor();
     int type = ui->comboBoxSearchType->currentIndex();
     int range = ui->comboBoxSearchRange->currentIndex();
+    if(!ui->listBook->currentItem() || !ui->listChapterNum->currentItem())
+        range = 0; // no book or chapter is open to search in
 
     QRegularExpression rx, rxh;
     rx.setPatternOptions(QRegularExpression::CaseInsensitiveOption | QRegularExpression::UseUnicodePropertiesOption);
@@ -383,7 +565,7 @@ void BibleWidget::on_search_button_clicked()
 
     if (!search_results.isEmpty()) // If have results, then show them
     {
-        if( not ui->result_label->isVisible() )
+        if(ui->result_label->isHidden())
         {
             ui->lineEditBook->clear();
             hidden_splitter_state = ui->results_splitter->saveState();
@@ -411,6 +593,13 @@ void BibleWidget::on_search_button_clicked()
 
 void BibleWidget::on_hide_result_button_clicked()
 {
+    // Hiding the results would hand their focus to the history list, which
+    // opens an entry when it gets the focus. Ask the window, because the
+    // settings dialog may be the active one.
+    QWidget *focused = window()->focusWidget();
+    if(focused && (focused == ui->search_results_list || focused == ui->hide_result_button))
+        ui->chapter_preview_list->setFocus();
+
     shown_splitter_state = ui->results_splitter->saveState();
     ui->result_label->hide();
     ui->result_count_label->hide();
@@ -476,32 +665,26 @@ void BibleWidget::on_history_listWidget_currentRowChanged(int currentRow)
     }
 }
 
-void BibleWidget::setSelectedHistory(BibleHistory &b)
+bool BibleWidget::setSelectedHistory(BibleHistory &b)
 {
-    QStringList all_books = bible.getBooks();
-    if(ui->listBook->count()!=all_books.count())
-    {
-        ui->listBook->clear();
-        ui->listBook->addItems(all_books);
-    }
-    QString bk;
-    int ch,vr,vrl;
-    bible.getVerseRef(b.verseIds,bk,ch,vr);
-    vrl = bible.getVerseNumberLast(b.verseIds);
-
-    ui->listBook->setCurrentRow(all_books.indexOf(bk));
-    ui->chapter_ef->setText(QString::number(ch));
-    QItemSelection sel;
-    sel.select(ui->chapter_preview_list->model()->index(vr-1,0,QModelIndex()),
-               ui->chapter_preview_list->model()->index(vrl-1,0,QModelIndex()));
-    ui->chapter_preview_list->clearSelection();
-    ui->verse_ef->setText(QString::number(vr));
-    ui->chapter_preview_list->selectionModel()->select(sel,QItemSelectionModel::Select);
+    // Returns false when the operator's Bible does not have the verses. Then
+    // nothing stays selected, or Go Live would project the verse opened before.
+    const QStringList ids = b.verseIds.split(",");
+    if(openVerses(ids))
+        return true;
+    ui->chapter_preview_list->setCurrentRow(-1);
+    ui->verse_ef->clear(); // so that entering the same verse again selects it
+    missing_ids = ids;
+    return false;
 }
 
 void BibleWidget::on_history_listWidget_doubleClicked(QModelIndex index)
 {
-    sendToProjector( false);
+    if(index.row() < 0 || index.row() >= history_items.count())
+        return;
+    BibleHistory bh = history_items.at(index.row());
+    if(setSelectedHistory(bh))
+        sendToProjector(false);
 }
 
 QByteArray BibleWidget::getHiddenSplitterState()

@@ -768,6 +768,11 @@ BibleVersionSettings::BibleVersionSettings()
     settingsChanged = false;
 }
 
+void BibleVersionSettings::setOperatorBible(const QString &id)
+{
+    operatorBible = (id == primaryBible) ? "same" : id;
+}
+
 SlideShowSettings::SlideShowSettings()
 {
     expandSmall = true;
@@ -1037,6 +1042,8 @@ void Settings::saveSettings()
     pset += "\nboundType = " + QString::number(slideSets.boundType);
     pset += "\nboundWidth = " + QString::number(slideSets.boundWidth);
 
+    // One transaction, so that saving during a service is one disk write
+    QSqlDatabase::database().transaction();
     sq.exec(QString("UPDATE Settings SET sets = '%1' WHERE type = 'general'").arg(gset));
     sq.exec(QString("UPDATE Settings SET sets = '%1' WHERE type = 'spMain'").arg(spset));
     sq.exec(QString("UPDATE Settings SET sets = '%1' WHERE type = 'bible1'").arg(b1set));
@@ -1044,6 +1051,8 @@ void Settings::saveSettings()
     sq.exec(QString("UPDATE Settings SET sets = '%1' WHERE type = 'bible3'").arg(b3set));
     sq.exec(QString("UPDATE Settings SET sets = '%1' WHERE type = 'bible4'").arg(b4set));
     sq.exec(QString("UPDATE Settings SET sets = '%1' WHERE type = 'pix'").arg(pset));
+    if(!QSqlDatabase::database().commit())
+        QSqlDatabase::database().rollback(); // never leave it open for later writes
 }
 
 void Settings::saveNewSettings()

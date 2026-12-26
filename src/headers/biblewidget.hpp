@@ -60,7 +60,7 @@ public slots:
     BibleHistory getCurrentVerse();
     void addToHistory(BibleHistory &b);
     void clearHistory();
-    void setSelectedHistory(BibleHistory &b);
+    bool setSelectedHistory(BibleHistory &b);
     bool isVerseSelected();
     void setBibleBookActive();
     void setBibleSearchActive();
@@ -72,8 +72,10 @@ signals:
     void setWaitCursor();
     void setArrowCursor();
     void goLive(QStringList chapter_list, QString caption, QItemSelection selectItems);
+    void operatorBibleChanged(QString id);
 
 private slots:
+    void on_btnOperatorBible_clicked();
     void on_history_listWidget_doubleClicked(QModelIndex index);
     void on_history_listWidget_currentRowChanged(int currentRow);
     void on_search_results_list_doubleClicked(QModelIndex index);
@@ -91,11 +93,16 @@ private slots:
     void addToHistory();
 
 private:
+    bool openVerses(const QStringList &ids);
+    QList<QStringList> openVerseCandidates();
+    void updateOperatorBibleButton();
+
     BibleVersionSettings mySettings;
     Ui::BibleWidget *ui;
     HighlighterDelegate *highlight;
     QList<BibleSearch> search_results;
     QList<BibleHistory> history_items;
+    QStringList missing_ids; // the passage not found last, until another verse is opened
     QIntValidator *chapter_validator, *verse_validator;
     QByteArray hidden_splitter_state, shown_splitter_state;
     QButtonGroup search_type_buttongroup;

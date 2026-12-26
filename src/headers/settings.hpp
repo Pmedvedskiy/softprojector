@@ -196,7 +196,8 @@ public:
     QString primaryBible;
     QString secondaryBible;
     QString trinaryBible;
-    QString operatorBible;
+    QString operatorBible; // an id, or "same" for the primary Bible
+    void setOperatorBible(const QString &id);
     bool settingsChanged;
 };
 

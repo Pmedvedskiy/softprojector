@@ -48,6 +48,10 @@ SoftProjector::SoftProjector(QWidget *parent)
     pds3 = new ProjectorDisplayScreen(); //for future
     pds4 = new ProjectorDisplayScreen(); //for future
     // Don't worry, we'll move it later
+    pds1->setObjectName("display 1"); // names for the display log
+    pds2->setObjectName("display 2");
+    pds3->setObjectName("display 3");
+    pds4->setObjectName("display 4");
 
     bibleWidget = new BibleWidget;
     songWidget = new SongWidget;
@@ -93,6 +97,7 @@ SoftProjector::SoftProjector(QWidget *parent)
             this, SLOT(setChapterList(QStringList, QString, QItemSelection)));
     connect(bibleWidget, SIGNAL(setArrowCursor()), this, SLOT(setArrowCursor()));
     connect(bibleWidget, SIGNAL(setWaitCursor()), this, SLOT(setWaitCursor()));
+    connect(bibleWidget, SIGNAL(operatorBibleChanged(QString)), this, SLOT(setOperatorBible(QString)));
     connect(songWidget, SIGNAL(sendSong(Song, int)), this, SLOT(setSongList(Song, int)));
     connect(songWidget, SIGNAL(setArrowCursor()), this, SLOT(setArrowCursor()));
     connect(songWidget, SIGNAL(setWaitCursor()), this, SLOT(setWaitCursor()));
@@ -422,6 +427,14 @@ void SoftProjector::updateSetting(GeneralSettings &g, Theme &t, SlideShowSetting
     theme.bible2.versions = mySettings.bibleSets2;
     theme.bible3.versions = mySettings.bibleSets3;
     theme.bible4.versions = mySettings.bibleSets4;
+}
+
+void SoftProjector::setOperatorBible(QString id)
+{
+    // The operator switched their own translation in the Bible tab. Save it at
+    // once, so it survives a crash. The audience's Bibles do not change.
+    mySettings.bibleSets.setOperatorBible(id);
+    mySettings.saveSettings();
 }
 
 void SoftProjector::applySetting(GeneralSettings &g, Theme &t, SlideShowSettings &s,
@@ -1345,6 +1358,7 @@ void SoftProjector::on_actionManage_Database_triggered()
     // Reload Bibles if Bible has been deleted
     if (manageDialog->reload_bible)
     {
+        manageDialog->reload_bible = false; // the dialog is used again
         // check if Primary bible has been removed
         sq.exec("SELECT * FROM BibleVersions WHERE id = " + mySettings.bibleSets.primaryBible);
         if (!sq.first())
@@ -1373,7 +1387,8 @@ void SoftProjector::on_actionManage_Database_triggered()
         sq.exec("SELECT * FROM BibleVersions WHERE id = " + mySettings.bibleSets.operatorBible);
         if (!sq.first())
             mySettings.bibleSets.operatorBible = "same";
-        bibleWidget->setSettings(mySettings.bibleSets);
+        updateSetting(mySettings.general,theme,mySettings.slideSets,mySettings.bibleSets,
+                      mySettings.bibleSets2,mySettings.bibleSets3,mySettings.bibleSets4);
     }
 }
 
@@ -2039,8 +2054,8 @@ void SoftProjector::on_listWidgetSchedule_doubleClicked(const QModelIndex &index
     if(s.stype == "bible")
     {
         ui->projectTab->setCurrentIndex(0);
-        bibleWidget->setSelectedHistory(s.bible);
-        bibleWidget->sendToProjector(true);
+        if(bibleWidget->setSelectedHistory(s.bible))
+            bibleWidget->sendToProjector(true);
     }
     else if(s.stype == "song")
     {
@@ -2345,17 +2360,25 @@ void SoftProjector::saveSchedule(bool overWrite)
     progress.close();
 }
 
+// Adds the item to the schedule table and returns its id. The name is bound,
+// not put into the SQL text: an apostrophe in a song title made the statement
+// fail, and the item was missing when the file was opened again.
+static int insertScheduleRow(QSqlQuery &q, const Schedule &sc, int order)
+{
+    q.prepare("INSERT INTO schedule (stype,name,sorder) VALUES(?,?,?)");
+    q.addBindValue(sc.stype);
+    q.addBindValue(sc.name);
+    q.addBindValue(order);
+    q.exec();
+    return q.lastInsertId().toInt();
+}
+
 void SoftProjector::saveScheduleNew(QSqlQuery &q)
 {
     for(int i(0);i < schedule.count();++i)
     {
         Schedule sc =  schedule.at(i);
-        q.exec(QString("INSERT INTO schedule (stype,name,sorder) VALUES('%1','%2',%3)")
-               .arg(sc.stype).arg(sc.name).arg(i+1));
-        q.exec("SELECT seq FROM sqlite_sequence WHERE name = 'schedule'");
-        q.first();
-        sc.scid = q.value(0).toInt();
-        q.clear();
+        sc.scid = insertScheduleRow(q,sc,i+1);
         if(sc.stype == "bible")
             saveScheduleItemNew(q,sc.scid,sc.bible);
         else if(sc.stype == "song")
@@ -2478,12 +2501,7 @@ void SoftProjector::saveScheduleUpdate(QSqlQuery &q)
         Schedule sc =  schedule.at(i);
         if(sc.scid == -1)   // Save new schedule item that was not saved yet
         {
-            q.exec(QString("INSERT INTO schedule (stype,name,sorder) VALUES('%1','%2',%3)")
-                   .arg(sc.stype).arg(sc.name).arg(i+1));
-            q.exec("SELECT seq FROM sqlite_sequence WHERE name = 'schedule'");
-            q.first();
-            sc.scid = q.value(0).toInt();
-            q.clear();
+            sc.scid = insertScheduleRow(q,sc,i+1);
             if(sc.stype == "bible")
                 saveScheduleItemNew(q,sc.scid,sc.bible);
             else if(sc.stype == "song")

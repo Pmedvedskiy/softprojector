@@ -80,43 +80,25 @@ QString Bible::getBookName(int id)
     return book;
 }
 
-void Bible::getVerseRef(QString vId, QString &book, int &chapter, int &verse)
+bool Bible::getVerseRef(const QString &vId, int &bookRow, int &chapter)
 {
-    if(vId.contains(","))
-        vId = vId.split(",").first();
-
+    // Where the operator's Bible has the verse: its row in books and the
+    // chapter. Returns false, and leaves the outputs alone, when it has not.
     foreach(const BibleVerse &bv, operatorBible)
     {
-        if(bv.verseId == vId)
+        if(bv.verseId != vId)
+            continue;
+        for(int i(0); i<books.count(); ++i)
         {
-            book = QString::number(bv.book);
-            chapter = bv.chapter;
-            verse = bv.verseNumber;
+            if(books.at(i).bookId.toInt() == bv.book)
+            {
+                bookRow = i;
+                chapter = bv.chapter;
+                return true;
+            }
         }
     }
-
-    foreach (const BibleBook bk, books)
-    {
-        if(bk.bookId == book)
-            book = bk.book;
-    }
-}
-
-int Bible::getVerseNumberLast(QString vId)
-{
-    int vernum(0);
-    if(vId.contains(","))
-        vId = vId.split(",").last();
-
-    foreach(const BibleVerse &bv, operatorBible)
-    {
-        if(bv.verseId == vId)
-        {
-            vernum = bv.verseNumber;
-            break;
-        }
-    }
-    return vernum;
+    return false;
 }
 
 int Bible::getCurrentBookRow(QString book)
@@ -420,6 +402,7 @@ void Bible::loadOperatorBible()
     operatorBible.clear();
     BibleVerse bv;
     QSqlQuery sq;
+    sq.setForwardOnly(true); // no second copy of the whole Bible in the driver
     sq.exec("SELECT verse_id, book, chapter, verse, verse_text FROM BibleVerse WHERE bible_id = '"+bibleId+"'");
     while(sq.next())
     {

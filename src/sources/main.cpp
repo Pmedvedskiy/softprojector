@@ -23,6 +23,8 @@
 #include <QStyleFactory>
 #include <QQuickWindow>
 #include "../headers/softprojector.hpp"
+#include "../headers/displaydrawing.hpp"
+#include "../headers/displaylog.hpp"
 
 // Definitions for database versions 'dbVer' numbers
 // x - Official release. ex: 2 - for SoftProjector 2
@@ -125,15 +127,8 @@ int main(int argc, char *argv[])
             qputenv("QT_SCALE_FACTOR", QByteArray::number(uiScale));
     }
 
-    // Render the Qt Quick display window with OpenGL rather than the Direct3D
-    // default on Windows. With Direct3D, DWM can take a borderless window that
-    // covers a monitor into its exclusive "independent flip" path the first
-    // time it opens, which briefly blanked the other monitor on the church PC
-    // (two monitors at different refresh rates). v2.2.2 avoided that with a
-    // WS_BORDER frame on the display window, but the 1 px border showed on
-    // the projector. OpenGL content is composed by DWM like any other window.
-    // Linux already defaults to OpenGL, so this changes nothing there.
-    QQuickWindow::setGraphicsApi(QSGRendererInterface::OpenGL);
+    // Direct3D on Windows, unless Settings says otherwise.
+    QQuickWindow::setGraphicsApi(DisplayDrawing::graphicsApi());
 
     QApplication a(argc, argv);
     a.setApplicationName("SoftProjector");
@@ -249,6 +244,8 @@ int main(int argc, char *argv[])
         qApp->setStyleSheet(custom);
     }
 #endif
+
+    DisplayLog::start(database_dir);
 
     // Try to connect to database
     if( !connect(database_dir) )

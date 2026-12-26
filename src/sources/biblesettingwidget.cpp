@@ -516,26 +516,26 @@ void BibleSettingWidget::loadBibleVersions()
     ui->comboBoxTrinaryBible4->addItem(tr("None"));
     ui->comboBoxTrinaryBible4->addItems(bibles);
 
-    // Set current primary bible
+    // Set current primary bible, the first one if the saved one was deleted
     if(bversion.primaryBible == "none")
         ui->comboBoxPrimaryBible->setCurrentIndex(0);
     else
-        ui->comboBoxPrimaryBible->setCurrentIndex(bible_id_list.indexOf(bversion.primaryBible));
+        ui->comboBoxPrimaryBible->setCurrentIndex(qMax(0, bible_id_list.indexOf(bversion.primaryBible)));
 
     if(bversion2.primaryBible == "none")
         ui->comboBoxPrimaryBible2->setCurrentIndex(0);
     else
-        ui->comboBoxPrimaryBible2->setCurrentIndex(bible_id_list.indexOf(bversion2.primaryBible));
+        ui->comboBoxPrimaryBible2->setCurrentIndex(qMax(0, bible_id_list.indexOf(bversion2.primaryBible)));
 
     if(bversion3.primaryBible == "none")
         ui->comboBoxPrimaryBible3->setCurrentIndex(0);
     else
-        ui->comboBoxPrimaryBible3->setCurrentIndex(bible_id_list.indexOf(bversion3.primaryBible));
+        ui->comboBoxPrimaryBible3->setCurrentIndex(qMax(0, bible_id_list.indexOf(bversion3.primaryBible)));
 
     if(bversion4.primaryBible == "none")
         ui->comboBoxPrimaryBible4->setCurrentIndex(0);
     else
-        ui->comboBoxPrimaryBible4->setCurrentIndex(bible_id_list.indexOf(bversion4.primaryBible));
+        ui->comboBoxPrimaryBible4->setCurrentIndex(qMax(0, bible_id_list.indexOf(bversion4.primaryBible)));
 
     // Set current secondary bible
     if(bversion.secondaryBible == "none")

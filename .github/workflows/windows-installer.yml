@@ -67,6 +67,28 @@ jobs:
           qmake softProjector.pro CONFIG+=release
           nmake
 
+      - name: Test the display window border
+        # Shows the real display window on the runner's desktop and checks its
+        # native rectangles. Runs twice, the second time with the app's own UI
+        # scale. A failure stops the build before anything is packaged.
+        shell: cmd
+        run: |
+          rem VCINSTALLDIR comes from the build step and ends in a backslash.
+          call "%VCINSTALLDIR%Auxiliary\Build\vcvars64.bat" || exit /b 1
+          mkdir tests\build\displayborder
+          cd tests\build\displayborder
+          qmake ..\..\displayborder\displayborder.pro CONFIG+=release || exit /b 1
+          nmake || exit /b 1
+          rem Without a console Qt sends its messages to the debugger only.
+          set QT_FORCE_STDERR_LOGGING=1
+          tst_displayborder.exe -o -,txt
+          echo Exit code %errorlevel%
+          if not "%errorlevel%"=="0" exit /b 1
+          set QT_SCALE_FACTOR=1.5
+          tst_displayborder.exe -o -,txt
+          echo Exit code %errorlevel% with QT_SCALE_FACTOR=1.5
+          if not "%errorlevel%"=="0" exit /b 1
+
       - name: Deploy Qt runtime (windeployqt)
         shell: cmd
         run: |

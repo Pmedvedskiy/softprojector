@@ -958,9 +958,8 @@ void ManageDataDialog::importBible(QString path)
         id = sq.value(0).toString();
         sq.clear();
 
-        // If this bible is the first bible, reload bibles
-        if (id.trimmed() == "1")
-            reload_bible = true;
+        // It may be the only bible, whatever its id is
+        reload_bible = true;
 
         // add Bible book names
         line = QString::fromUtf8(file.readLine());
@@ -1234,6 +1233,7 @@ void ManageDataDialog::on_edit_bible_pushButton_clicked()
         sr.setValue(4,r);
         sq.setRecord(0,sr);
         sq.submitAll();
+        reload_bible = true; // the Bible tab shows the short name
         break;
     case BibleInformationDialog::Rejected:
         break;
