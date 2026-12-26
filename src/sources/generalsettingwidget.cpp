@@ -209,17 +209,16 @@ GeneralSettings GeneralSettingWidget::getSettings()
     else
         mySettings.currentThemeId = 0;
 
-    // A saved screen that is off now is not in the boxes. Keep its number unless
-    // another screen was picked, so the display is back there with the screen.
+    // Without a pick the saved screens stay as they are. After one the boxes
+    // count, but a saved screen that is off now cannot be in them: it stays
+    // until its own box is changed, so the display is back there with the screen.
     const QList<int> screens = shownScreens();
     int *saved[] = {&mySettings.displayScreen, &mySettings.displayScreen2,
                     &mySettings.displayScreen3, &mySettings.displayScreen4};
-    for(int i(0); i<screens.count(); ++i)
+    for(int i(0); i<screens.count() && screens != loadedScreens; ++i)
     {
-        if(screens.at(i) != loadedScreens.at(i))
+        if(screens.at(i) != loadedScreens.at(i) || *saved[i] < monitors.count())
             *saved[i] = screens.at(i);
-        else if(i > 0 && screens.at(i) == -1 && *saved[i] == mySettings.displayScreen)
-            *saved[i] = -1; // display 1 took its screen
     }
     loadedScreens = screens;
 

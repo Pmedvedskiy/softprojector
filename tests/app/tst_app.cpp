@@ -1112,6 +1112,18 @@ void AppTest::missingVerseHasNoCaption()
     QCOMPARE(caption, QString("От Марка 4:7 (RST)"));
     bible.getVerseAndCaption(verse, caption, "B041C004V007", id, true);
     QCOMPARE(caption, QString("От Марка 4:7 (RST)"));
+
+    // and no box in the picture
+    ImageGenerator generator;
+    generator.setScreenSize(QSize(320, 240));
+    BibleSettings settings;
+    settings.bibleAddBKColorToText = true;
+    settings.versions.primaryBible = "8";
+    settings.bibleTextGenBKColor = Qt::blue; // the whole picture
+    settings.bibleTextRecBKColor = Qt::red; // the box
+    const QImage picture = generator.generateBibleImage(Verse(), settings).toImage();
+    for (int y = 0; y < picture.height(); ++y)
+        QCOMPARE(picture.pixelColor(0, y), QColor(Qt::blue));
 }
 
 // Printing with a book box that matches no book does nothing.
@@ -1189,16 +1201,20 @@ void AppTest::settingsKeepAMissingScreen()
     first->setCurrentIndex(2);
     QCOMPARE(widget.getSettings().displayScreen, 2);
 
-    // A display that Settings cannot show does not stay on the screen that
-    // display 1 moves to
-    saved.displayScreen = 0;
-    saved.displayScreen2 = -1;
+    // After a pick the boxes count: a display that they show as None is off,
+    // and not still on a screen that is there
+    saved.displayScreen = 3;
+    saved.displayScreen2 = 2; // display 1 is there now
     saved.displayScreen3 = 1; // needs four screens in Settings
+    saved.displayScreen4 = 4;
     widget.setSettings(saved);
+    QCOMPARE(widget.getSettings().displayScreen2, 2);
     QCOMPARE(widget.getSettings().displayScreen3, 1);
-    first->setCurrentIndex(1);
-    QCOMPARE(widget.getSettings().displayScreen, 1);
+    first->setCurrentIndex(0);
+    QCOMPARE(widget.getSettings().displayScreen, 0);
+    QCOMPARE(widget.getSettings().displayScreen2, -1);
     QCOMPARE(widget.getSettings().displayScreen3, -1);
+    QCOMPARE(widget.getSettings().displayScreen4, 4); // still missing
 
     widget.findChild<QPushButton *>("pushButtonDefault")->click();
     QCOMPARE(widget.getSettings().displayScreen, 0);
