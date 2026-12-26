@@ -218,6 +218,8 @@ GeneralSettings GeneralSettingWidget::getSettings()
     {
         if(screens.at(i) != loadedScreens.at(i))
             *saved[i] = screens.at(i);
+        else if(i > 0 && screens.at(i) == -1 && *saved[i] == mySettings.displayScreen)
+            *saved[i] = -1; // display 1 took its screen
     }
     loadedScreens = screens;
 

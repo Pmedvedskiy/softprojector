@@ -1044,6 +1044,11 @@ void AppTest::keysMoveTheLiveSlideOnlyFromItsPanel()
         }
     }
 
+    // A click on Multi Verse leaves the keys with the live panel
+    live->setFocus();
+    QTest::mouseClick(window.findChild<QRadioButton *>("rbMultiVerse"), Qt::LeftButton);
+    QVERIFY(live->hasFocus());
+
     // Page Up and Page Down work from everywhere
     window.findChild<QWidget *>("search_ef")->setFocus();
     live->setCurrentRow(3);
@@ -1104,7 +1109,7 @@ void AppTest::missingVerseHasNoCaption()
     QCOMPARE(verse + caption, QString());
 
     bible.getVerseAndCaption(verse, caption, "B041C004V007,B041C004V008", id, true);
-    QCOMPARE(caption, QString("От Марка 4:7-7 (RST)"));
+    QCOMPARE(caption, QString("От Марка 4:7 (RST)"));
     bible.getVerseAndCaption(verse, caption, "B041C004V007", id, true);
     QCOMPARE(caption, QString("От Марка 4:7 (RST)"));
 }
@@ -1183,6 +1188,17 @@ void AppTest::settingsKeepAMissingScreen()
     QCOMPARE(widget.getSettings().displayScreen3, 4);
     first->setCurrentIndex(2);
     QCOMPARE(widget.getSettings().displayScreen, 2);
+
+    // A display that Settings cannot show does not stay on the screen that
+    // display 1 moves to
+    saved.displayScreen = 0;
+    saved.displayScreen2 = -1;
+    saved.displayScreen3 = 1; // needs four screens in Settings
+    widget.setSettings(saved);
+    QCOMPARE(widget.getSettings().displayScreen3, 1);
+    first->setCurrentIndex(1);
+    QCOMPARE(widget.getSettings().displayScreen, 1);
+    QCOMPARE(widget.getSettings().displayScreen3, -1);
 
     widget.findChild<QPushButton *>("pushButtonDefault")->click();
     QCOMPARE(widget.getSettings().displayScreen, 0);

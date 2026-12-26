@@ -231,7 +231,9 @@ void Bible::getVerseAndCaption(QString& verse, QString& caption, QString verId, 
             }
             else
             {
-                caption =" " + chapter + ":" + verse_nfirst + "-" + verse_n;
+                caption =" " + chapter + ":" + verse_nfirst;
+                if(verse_n != verse_nfirst)
+                    caption += "-" + verse_n;
                 verse = " (" + verse_n + ") " + verse;
                 verse_show += verse;
                 if(!verse_show.startsWith(" ("))

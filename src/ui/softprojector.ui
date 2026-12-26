@@ -147,6 +147,9 @@
            </property>
            <item>
             <widget class="QRadioButton" name="rbMultiVerse">
+             <property name="focusPolicy">
+              <enum>Qt::TabFocus</enum>
+             </property>
              <property name="toolTip">
               <string>If selected, this will allow to select multiple verses at one time. Will need to press &quot;Show&quot; each time.</string>
              </property>
