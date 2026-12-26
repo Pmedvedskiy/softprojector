@@ -103,6 +103,52 @@
     </layout>
    </item>
    <item>
+    <layout class="QHBoxLayout" name="horizontalLayoutDisplayDrawing">
+     <item>
+      <widget class="QLabel" name="labelDisplayDrawing">
+       <property name="text">
+        <string>Draw the display with:</string>
+       </property>
+      </widget>
+     </item>
+     <item>
+      <widget class="QComboBox" name="comboBoxDisplayDrawing">
+       <property name="toolTip">
+        <string>Try another one if a monitor goes black when the display opens or closes. Takes effect after re-launching SoftProjector.</string>
+       </property>
+       <item>
+        <property name="text">
+         <string>Standard</string>
+        </property>
+       </item>
+       <item>
+        <property name="text">
+         <string>OpenGL</string>
+        </property>
+       </item>
+       <item>
+        <property name="text">
+         <string>No graphics card (videos may not play)</string>
+        </property>
+       </item>
+      </widget>
+     </item>
+     <item>
+      <spacer name="horizontalSpacerDisplayDrawing">
+       <property name="orientation">
+        <enum>Qt::Horizontal</enum>
+       </property>
+       <property name="sizeHint" stdset="0">
+        <size>
+         <width>40</width>
+         <height>20</height>
+        </size>
+       </property>
+      </spacer>
+     </item>
+    </layout>
+   </item>
+   <item>
     <layout class="QHBoxLayout" name="horizontalLayout_2">
      <item>
       <widget class="QLabel" name="label">
@@ -487,6 +533,7 @@
  <tabstops>
   <tabstop>checkBoxDisplayOnTop</tabstop>
   <tabstop>comboBoxUiScale</tabstop>
+  <tabstop>comboBoxDisplayDrawing</tabstop>
   <tabstop>comboBoxTheme</tabstop>
   <tabstop>pushButtonAddTheme</tabstop>
   <tabstop>comboBoxDisplayScreen</tabstop>

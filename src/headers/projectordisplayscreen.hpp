@@ -84,6 +84,8 @@ private slots:
     void videoDurationChanged(int duration);
     void videoPlaybackStateChanged(int state);
     void playbackStopped();
+    void frameShown();
+    void cannotDraw(QQuickWindow::SceneGraphError, const QString &error);
 
 signals:
     void exitSlide();
@@ -98,11 +100,15 @@ signals:
 protected:
     void keyReleaseEvent(QKeyEvent *event);
     void showEvent(QShowEvent *event) override;
+    void hideEvent(QHideEvent *event) override;
+    bool eventFilter(QObject *watched, QEvent *event) override;
 #ifdef Q_OS_WIN
     bool nativeEvent(const QByteArray &eventType, void *message, qintptr *result) override;
 #endif
 
 private:
+    void log(const QString &what);
+
     Ui::ProjectorDisplayScreen *ui;
     QQuickView *dispView;
     SpImageProvider *imProvider;

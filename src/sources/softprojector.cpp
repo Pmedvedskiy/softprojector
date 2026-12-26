@@ -48,6 +48,10 @@ SoftProjector::SoftProjector(QWidget *parent)
     pds3 = new ProjectorDisplayScreen(); //for future
     pds4 = new ProjectorDisplayScreen(); //for future
     // Don't worry, we'll move it later
+    pds1->setObjectName("display 1"); // names for the display log
+    pds2->setObjectName("display 2");
+    pds3->setObjectName("display 3");
+    pds4->setObjectName("display 4");
 
     bibleWidget = new BibleWidget;
     songWidget = new SongWidget;

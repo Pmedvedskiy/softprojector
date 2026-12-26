@@ -14,6 +14,7 @@
 #undef main
 
 #include "biblesettingwidget.hpp"
+#include "generalsettingwidget.hpp"
 #include "imagegenerator.hpp"
 
 // Answers every dialog that opens while it exists, and keeps the messages. Yes
@@ -89,6 +90,7 @@ private slots:
 
     void settingsReplaceADeletedBible();
     void manageDatabaseReplacesADeletedBible();
+    void settingsShowTheDrawingChoice();
 
 private:
     static Song song(const QString &title);
@@ -639,6 +641,27 @@ void AppTest::manageDatabaseReplacesADeletedBible()
     manageDatabase();
     for (const BibleVersionSettings *screen : screens)
         QCOMPARE(screen->primaryBible, QString("none"));
+}
+
+// The items in Settings are matched to the choices by their place in the list.
+void AppTest::settingsShowTheDrawingChoice()
+{
+    QSettings::setPath(QSettings::NativeFormat, QSettings::UserScope, dir.path());
+    GeneralSettingWidget widget;
+    QComboBox *box = widget.findChild<QComboBox *>("comboBoxDisplayDrawing");
+    QVERIFY(box);
+    QCOMPARE(box->count(), int(DisplayDrawing::choices().size()));
+    QCOMPARE(box->itemText(1), QString("OpenGL"));
+
+    widget.setSettings(GeneralSettings());
+    QCOMPARE(box->currentIndex(), 0);
+
+    // A click saves the choice and says that it needs a restart.
+    QTimer::singleShot(0, [] { if (QWidget *note = QApplication::activeModalWidget()) note->close(); });
+    emit box->activated(2);
+    QCOMPARE(DisplayDrawing::choice(), QString("software"));
+    widget.setSettings(GeneralSettings());
+    QCOMPARE(box->currentIndex(), 2);
 }
 
 QTEST_MAIN(AppTest)
