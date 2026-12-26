@@ -89,6 +89,8 @@ SOURCES += sources/main.cpp \
     sources/moduleprogressdialog.cpp \
     sources/displaysetting.cpp \
     sources/projectordisplayscreen.cpp \
+    sources/displaylog.cpp \
+    sources/displaydrawing.cpp \
     sources/imagegenerator.cpp \
     sources/spimageprovider.cpp \
     sources/mediacontrol.cpp
@@ -134,7 +136,8 @@ HEADERS += headers/softprojector.hpp \
     headers/moduleprogressdialog.hpp \
     headers/displaysetting.hpp \
     headers/projectordisplayscreen.hpp \
-    headers/displayborder.hpp \
+    headers/displaylog.hpp \
+    headers/displaydrawing.hpp \
     headers/imagegenerator.hpp \
     headers/spimageprovider.hpp \
     headers/mediacontrol.hpp
@@ -176,5 +179,5 @@ RESOURCES += softprojector.qrc
 win32 {
     RC_FILE = softprojector.rc
     QT += gui-private   # qpa/qplatformwindow_p.h (full screen border flag)
-    LIBS += -luser32
+    LIBS += -luser32 -lgdi32 -ldxgi -ladvapi32
 }

@@ -48,6 +48,10 @@ SoftProjector::SoftProjector(QWidget *parent)
     pds3 = new ProjectorDisplayScreen(); //for future
     pds4 = new ProjectorDisplayScreen(); //for future
     // Don't worry, we'll move it later
+    pds1->setObjectName("display 1"); // names for the display log
+    pds2->setObjectName("display 2");
+    pds3->setObjectName("display 3");
+    pds4->setObjectName("display 4");
 
     bibleWidget = new BibleWidget;
     songWidget = new SongWidget;
@@ -2356,17 +2360,25 @@ void SoftProjector::saveSchedule(bool overWrite)
     progress.close();
 }
 
+// Adds the item to the schedule table and returns its id. The name is bound,
+// not put into the SQL text: an apostrophe in a song title made the statement
+// fail, and the item was missing when the file was opened again.
+static int insertScheduleRow(QSqlQuery &q, const Schedule &sc, int order)
+{
+    q.prepare("INSERT INTO schedule (stype,name,sorder) VALUES(?,?,?)");
+    q.addBindValue(sc.stype);
+    q.addBindValue(sc.name);
+    q.addBindValue(order);
+    q.exec();
+    return q.lastInsertId().toInt();
+}
+
 void SoftProjector::saveScheduleNew(QSqlQuery &q)
 {
     for(int i(0);i < schedule.count();++i)
     {
         Schedule sc =  schedule.at(i);
-        q.exec(QString("INSERT INTO schedule (stype,name,sorder) VALUES('%1','%2',%3)")
-               .arg(sc.stype).arg(sc.name).arg(i+1));
-        q.exec("SELECT seq FROM sqlite_sequence WHERE name = 'schedule'");
-        q.first();
-        sc.scid = q.value(0).toInt();
-        q.clear();
+        sc.scid = insertScheduleRow(q,sc,i+1);
         if(sc.stype == "bible")
             saveScheduleItemNew(q,sc.scid,sc.bible);
         else if(sc.stype == "song")
@@ -2489,12 +2501,7 @@ void SoftProjector::saveScheduleUpdate(QSqlQuery &q)
         Schedule sc =  schedule.at(i);
         if(sc.scid == -1)   // Save new schedule item that was not saved yet
         {
-            q.exec(QString("INSERT INTO schedule (stype,name,sorder) VALUES('%1','%2',%3)")
-                   .arg(sc.stype).arg(sc.name).arg(i+1));
-            q.exec("SELECT seq FROM sqlite_sequence WHERE name = 'schedule'");
-            q.first();
-            sc.scid = q.value(0).toInt();
-            q.clear();
+            sc.scid = insertScheduleRow(q,sc,i+1);
             if(sc.stype == "bible")
                 saveScheduleItemNew(q,sc.scid,sc.bible);
             else if(sc.stype == "song")

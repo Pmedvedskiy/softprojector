@@ -391,8 +391,8 @@ void TranslationTest::searchInTheBookWithoutABook()
         QCOMPARE(list(w, "search_results_list")->count(), 1);
         w.findChild<QLineEdit *>("lineEditBook")->setText("zzz");
     }
-    // Deleting the widget with the results open crashes, an older fault.
-    w.findChild<QPushButton *>("hide_result_button")->click();
+    // The widget is deleted here with the results open. Two searches while it
+    // was not on screen used to add their layout twice and crash.
 }
 
 void TranslationTest::searchResultsAreEmptied()

@@ -565,7 +565,7 @@ void BibleWidget::on_search_button_clicked()
 
     if (!search_results.isEmpty()) // If have results, then show them
     {
-        if( not ui->result_label->isVisible() )
+        if(ui->result_label->isHidden())
         {
             ui->lineEditBook->clear();
             hidden_splitter_state = ui->results_splitter->saveState();

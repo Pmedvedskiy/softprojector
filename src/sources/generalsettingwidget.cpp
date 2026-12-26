@@ -18,6 +18,7 @@
 ***************************************************************************/
 
 #include "../headers/generalsettingwidget.hpp"
+#include "../headers/displaydrawing.hpp"
 #include "ui_generalsettingwidget.h"
 
 // UI scale presets shown in comboBoxUiScale, by combo index.
@@ -169,6 +170,9 @@ void GeneralSettingWidget::loadSettings()
     if(scaleIndex == -1)
         scaleIndex = uiScaleFactors.indexOf(1.0);
     ui->comboBoxUiScale->setCurrentIndex(scaleIndex);
+
+    // The items stand in the order of DisplayDrawing::choices()
+    ui->comboBoxDisplayDrawing->setCurrentIndex(DisplayDrawing::choices().indexOf(DisplayDrawing::choice()));
 }
 
 void GeneralSettingWidget::loadThemes()
@@ -375,13 +379,24 @@ void GeneralSettingWidget::on_checkBoxUseDarkTheme_clicked()
     msgBox.exec();
 }
 
+void GeneralSettingWidget::askForRelaunch()
+{
+    QMessageBox msgBox;
+    msgBox.setText(tr("Re-launch the application for the changes to take place."));
+    msgBox.exec();
+}
+
 void GeneralSettingWidget::on_comboBoxUiScale_activated(int index)
 {
     if(index < 0 || index >= uiScaleFactors.size())
         return;
     QSettings spSettings("SoftProjector", "SoftProjector");
     spSettings.setValue("uiScaleFactor", uiScaleFactors.at(index));
-    QMessageBox msgBox;
-    msgBox.setText(tr("Re-launch the application for the changes to take place."));
-    msgBox.exec();
+    askForRelaunch();
+}
+
+void GeneralSettingWidget::on_comboBoxDisplayDrawing_activated(int index)
+{
+    DisplayDrawing::setChoice(DisplayDrawing::choices().value(index));
+    askForRelaunch();
 }

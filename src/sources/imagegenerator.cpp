@@ -23,7 +23,8 @@
 ImageGenerator::ImageGenerator()
 {
     m_type = 0;
-    m_shadow = m_blurShadow = false;
+    m_shadow = m_blurShadow = m_isTextPrepared = false;
+    m_bibleAddBKColorToText = m_songAddBKColorToText = m_announcementAddBKColorToText = false;
     m_shadowOffset = 3;
     m_blurRadius = 5;
     m_screenSize = QSize(1280,960);
@@ -128,15 +129,17 @@ QPixmap ImageGenerator::generateAnnounceImage(AnnounceSlide announce, TextSettin
 QPixmap ImageGenerator::renderText()
 {
     QPixmap textMap(m_screenSize), shadowMap(m_screenSize), outMap(m_screenSize);
-    //fill with transparent background
-    if(m_bibleAddBKColorToText == 1 || m_songAddBKColorToText == 1 || m_announcementAddBKColorToText == 1)
-    {  
-        if(m_announcementAddBKColorToText == 1) textMap.fill(m_announcementTextGenBKColor);
-        if(m_songAddBKColorToText == 1) textMap.fill(m_songTextGenBKColor);
-        if(m_bibleAddBKColorToText == 1) textMap.fill(m_bibleTextGenBKColor);
-    } else {
+    // The text layer lies over the background picture, so keep it transparent
+    // unless what is being drawn asks for a color. The other kinds may still
+    // hold the value of an earlier slide.
+    if(m_type == 1 && m_bibleAddBKColorToText)
+        textMap.fill(m_bibleTextGenBKColor);
+    else if(m_type == 2 && m_songAddBKColorToText)
+        textMap.fill(m_songTextGenBKColor);
+    else if(m_type == 3 && m_announcementAddBKColorToText)
+        textMap.fill(m_announcementTextGenBKColor);
+    else
         textMap.fill(QColor(0,0,0,0));
-    }
     shadowMap.fill(QColor(0,0,0,0));
     outMap.fill(QColor(0,0,0,0));
 
