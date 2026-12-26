@@ -2469,6 +2469,12 @@ Please try again with different file name.</source>
         <source>&amp;Add Media Files...</source>
         <translation type="vanished">&amp;Добавить файлы медиа...</translation>
     </message>
+    <message>
+        <source>The schedule could not be saved.
+Please try again, or use a different file name or folder.</source>
+        <translation>Не удалось сохранить программу.
+Попробуйте ещё раз или выберите другое имя файла или папку.</translation>
+    </message>
 </context>
 <context>
     <name>SoftProjectorClass</name>

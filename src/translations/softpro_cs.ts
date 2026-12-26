@@ -3934,6 +3934,12 @@ Můžete zkusit povýšit svou verzi softProjectoru.</translation>
         <source>This action will permanentrly delete this song</source>
         <translation>Tímto krokem bude tato píseň neodvolatelně smazána</translation>
     </message>
+    <message>
+        <source>The schedule could not be saved.
+Please try again, or use a different file name or folder.</source>
+        <translation>Rozvrh se nepodařilo uložit.
+Zkuste to znovu nebo použijte jiný název souboru či jinou složku.</translation>
+    </message>
 </context>
 <context>
     <name>SoftProjectorClass</name>

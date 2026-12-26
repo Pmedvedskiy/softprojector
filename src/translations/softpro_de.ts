@@ -3869,6 +3869,12 @@ Bitte versuchen Sie, ein Upgrade Ihrer Version von softProjector zu machen.</tra
         <source>This action will permanentrly delete this song</source>
         <translation>Durch diese Aktion wird das Lied unwiderruflich gelöscht</translation>
     </message>
+    <message>
+        <source>The schedule could not be saved.
+Please try again, or use a different file name or folder.</source>
+        <translation>Der Plan konnte nicht gespeichert werden.
+Bitte versuchen Sie es erneut oder wählen Sie einen anderen Dateinamen oder Ordner.</translation>
+    </message>
 </context>
 <context>
     <name>SoftProjectorClass</name>
