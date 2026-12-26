@@ -44,6 +44,8 @@ BibleWidget::BibleWidget(QWidget *parent) :
     highlight = new HighlighterDelegate(ui->search_results_list);
     ui->search_results_list->setItemDelegate(highlight);
 
+    connect(ui->search_ef, &QLineEdit::returnPressed, this, &BibleWidget::on_search_button_clicked);
+
     // Default column proportions: Book | Chapter | Verse
     // Used only when no persisted splitter state exists yet.
     ui->columns_splitter->setSizes(QList<int>() << 220 << 60 << 600);
@@ -195,11 +197,7 @@ bool BibleWidget::openVerses(const QStringList &ids)
     if(book_row == -1)
         return false;
 
-    if(ui->listBook->count() != all_books.count())
-    {
-        ui->listBook->clear();
-        ui->listBook->addItems(all_books);
-    }
+    showBooks(all_books);
     ui->listBook->setCurrentRow(book_row);
     ui->listChapterNum->setCurrentRow(chapter-1);
 
@@ -229,6 +227,20 @@ bool BibleWidget::openVerses(const QStringList &ids)
                 QItemSelection(rows->index(first,0), rows->index(last,0)),
                 QItemSelectionModel::ClearAndSelect);
     return true;
+}
+
+void BibleWidget::showBooks(const QStringList &books)
+{
+    // Filling the list closes the open chapter and loads another one, so leave
+    // it alone when it holds these books already. The number of books is not
+    // enough: "3 John" would keep the one book left from "Mark".
+    QStringList shown;
+    for(int i(0); i<ui->listBook->count(); ++i)
+        shown << ui->listBook->item(i)->text();
+    if(shown == books)
+        return;
+    ui->listBook->clear();
+    ui->listBook->addItems(books);
 }
 
 void BibleWidget::updateOperatorBibleButton()
@@ -425,12 +437,7 @@ void BibleWidget::on_lineEditBook_textChanged(QString text)
     if( text.isEmpty() )
     {
         // Show all bible books
-        if( ui->listBook->count() != all_books.count() )
-        {
-            // This is an important optimization
-            ui->listBook->clear();
-            ui->listBook->addItems(all_books);
-        }
+        showBooks(all_books);
     }
     else
     {
@@ -461,13 +468,7 @@ void BibleWidget::on_lineEditBook_textChanged(QString text)
         else
             filtered_books = all_books.filter(text, Qt::CaseInsensitive);
 
-        if( ui->listBook->count() != filtered_books.count() )
-        {
-            // This is an important optimization
-            // FIXME don't just check the count; check values
-            ui->listBook->clear();
-            ui->listBook->addItems(filtered_books);
-        }
+        showBooks(filtered_books);
     }
 
     if( ui->listBook->count() > 0 )
@@ -517,7 +518,7 @@ void BibleWidget::on_search_button_clicked()
     emit setWaitCursor();
     int type = ui->comboBoxSearchType->currentIndex();
     int range = ui->comboBoxSearchRange->currentIndex();
-    if(!ui->listBook->currentItem() || !ui->listChapterNum->currentItem())
+    if(!isChapterOpen())
         range = 0; // no book or chapter is open to search in
 
     QRegularExpression rx, rxh;
@@ -615,11 +616,7 @@ void BibleWidget::on_search_results_list_currentRowChanged(int currentRow)
     {
         QStringList all_books = bible.getBooks();
 
-        if(ui->listBook->count() != all_books.count())
-        {
-            ui->listBook->clear();
-            ui->listBook->addItems(all_books);
-        }
+        showBooks(all_books);
 
         int row = all_books.indexOf(search_results.at(currentRow).book);
         ui->listBook->setCurrentRow(row);
@@ -773,6 +770,11 @@ bool BibleWidget::isVerseSelected()
         return true;
     else
         return false;
+}
+
+bool BibleWidget::isChapterOpen()
+{
+    return ui->listBook->currentItem() && ui->listChapterNum->currentItem();
 }
 
 void BibleWidget::setBibleBookActive()

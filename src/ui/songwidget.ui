@@ -183,9 +183,6 @@
             <iconset resource="softprojector.qrc">
              <normaloff>:/icons/icons/search.png</normaloff>:/icons/icons/search.png</iconset>
            </property>
-           <property name="shortcut">
-            <string>Return</string>
-           </property>
           </widget>
          </item>
         </layout>

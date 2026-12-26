@@ -116,6 +116,16 @@ private slots:
     void manageDatabaseReplacesADeletedBible();
     void settingsShowTheDrawingChoice();
 
+    void typedBookOpens_data();
+    void typedBookOpens();
+    void keysMoveTheLiveSlideOnlyFromItsPanel();
+    void severalLiveVersesStayLive();
+    void missingVerseHasNoCaption();
+    void printWithoutABook();
+    void missingScreenIsNotUsed();
+    void settingsKeepAMissingScreen();
+    void settingsKeepTheProjectorScreen();
+
 private:
     static Song song(const QString &title);
     static void addSong(SoftProjector &window, const QString &title);
@@ -123,6 +133,10 @@ private:
     static QStringList namesInFile(const QString &path);
     static void dropFile(MediaWidget &media, const QString &path);
     static QStringList mediaLibrary();
+    static void installBibles();
+    static void useBible(SoftProjector &window, const QString &id);
+    static QList<int> liveRows(const SoftProjector &window);
+    bool onThreeScreens();
 
     QTemporaryDir dir;
 };
@@ -878,6 +892,314 @@ void AppTest::settingsShowTheDrawingChoice()
     QCOMPARE(DisplayDrawing::choice(), QString("software"));
     widget.setSettings(GeneralSettings());
     QCOMPARE(box->currentIndex(), 2);
+}
+
+// Two small Bibles, 7 in English and 8 in Russian. Every chapter has 8 verses,
+// but Bible 8 has no Mark 4:8.
+void AppTest::installBibles()
+{
+    run("DELETE FROM BibleVersions");
+    run("DELETE FROM BibleBooks");
+    run("DELETE FROM BibleVerse");
+    run("INSERT INTO BibleVersions (id, bible_name, abbreviation) VALUES (7, 'King James', 'KJV'), (8, 'Synodal', 'RST')");
+
+    const struct { int bible; int id; const char *name; int chapters; } books[] = {
+        {7, 1, "Genesis", 2}, {7, 41, "Mark", 4}, {7, 60, "1 Peter", 1}, {7, 61, "2 Peter", 1}, {7, 64, "3 John", 1},
+        {8, 1, "Бытие", 2}, {8, 41, "От Марка", 4},
+    };
+    for (const auto &book : books) {
+        run(QString("INSERT INTO BibleBooks (bible_id, id, book_name, chapter_count) VALUES (%1, %2, '%3', %4)")
+                .arg(book.bible).arg(book.id).arg(book.name).arg(book.chapters));
+        for (int chapter = 1; chapter <= book.chapters; ++chapter) {
+            for (int verse = 1; verse <= 8; ++verse) {
+                const QString id = QString::asprintf("B%03dC%03dV%03d", book.id, chapter, verse);
+                if (book.bible == 8 && id == "B041C004V008")
+                    continue;
+                run(QString("INSERT INTO BibleVerse (verse_id, bible_id, book, chapter, verse, verse_text) "
+                            "VALUES ('%1', %2, %3, %4, %5, 'Text of %1')")
+                        .arg(id).arg(book.bible).arg(book.id).arg(chapter).arg(verse));
+            }
+        }
+    }
+}
+
+void AppTest::useBible(SoftProjector &window, const QString &id)
+{
+    window.mySettings.bibleSets.primaryBible = id;
+    window.mySettings.bibleSets.secondaryBible = "none";
+    window.mySettings.bibleSets.trinaryBible = "none";
+    window.mySettings.bibleSets.operatorBible = id;
+    window.bibleWidget->setSettings(window.mySettings.bibleSets);
+}
+
+// The rows that are marked in the live panel.
+QList<int> AppTest::liveRows(const SoftProjector &window)
+{
+    const auto *live = window.findChild<QListWidget *>("listShow");
+    QList<int> rows;
+    for (int i = 0; i < live->count(); ++i) {
+        if (live->item(i)->isSelected())
+            rows << i;
+    }
+    return rows;
+}
+
+// Runs the current test once more in a program of its own that has three
+// screens. Returns true there.
+bool AppTest::onThreeScreens()
+{
+    if (QGuiApplication::screens().count() == 3)
+        return true;
+
+    QJsonArray screens;
+    for (int i = 0; i < 3; ++i) {
+        screens << QJsonObject{{"name", QString("screen %1").arg(i)}, {"x", i * 800}, {"y", 0},
+                               {"width", 800}, {"height", 600}, {"logicalDpi", 96}, {"logicalBaseDpi", 96}, {"dpr", 1}};
+    }
+    QFile config(dir.filePath("screens.json"));
+    if (!config.open(QIODevice::WriteOnly))
+        qFatal("cannot write the screens");
+    config.write(QJsonDocument(QJsonObject{{"screens", screens}}).toJson());
+    config.close();
+
+    QProcess program;
+    QProcessEnvironment environment = QProcessEnvironment::systemEnvironment();
+    environment.insert("QT_QPA_PLATFORM", "offscreen:configfile=" + config.fileName());
+    program.setProcessEnvironment(environment);
+    program.setProcessChannelMode(QProcess::MergedChannels);
+    program.start(QCoreApplication::applicationFilePath(), {QTest::currentTestFunction()});
+    const bool ended = program.waitForFinished(60000);
+    const QByteArray output = program.readAll();
+    [&] {
+        QVERIFY2(ended && program.exitStatus() == QProcess::NormalExit && program.exitCode() == 0, output.constData());
+        QVERIFY2(output.contains("3 passed"), output.constData()); // with initTestCase and cleanupTestCase
+    }();
+    return false;
+}
+
+// Whatever was typed before, the book in the box is the one that opens and that
+// Go Live shows.
+void AppTest::typedBookOpens_data()
+{
+    QTest::addColumn<QString>("bible");
+    QTest::addColumn<QString>("before");
+    QTest::addColumn<QString>("typed");
+    QTest::addColumn<QString>("live");
+    QTest::newRow("another book") << "7" << "Mark 4 5" << "3 John 1 4" << "3 John 1";
+    QTest::newRow("another number") << "7" << "1 Peter 1 3" << "2 Peter 1 4" << "2 Peter 1";
+    QTest::newRow("Russian") << "8" << "От Марка 4 5" << "Бытие 1 4" << "Бытие 1";
+    QTest::newRow("the same book") << "7" << "Mark 4 5" << "Mark 2 4" << "Mark 2";
+}
+
+void AppTest::typedBookOpens()
+{
+    QFETCH(QString, bible);
+    QFETCH(QString, before);
+    QFETCH(QString, typed);
+    QFETCH(QString, live);
+
+    installBibles();
+    SoftProjector window;
+    useBible(window, bible);
+    auto *box = window.findChild<QLineEdit *>("lineEditBook");
+    box->setText(before);
+    box->setText(typed);
+    window.bibleWidget->findChild<QPushButton *>("btnLive")->click();
+    QCOMPARE(window.findChild<QLabel *>("labelShow")->text(), live);
+    QCOMPARE(liveRows(window), QList<int>{3});
+
+    box->clear(); // shows every book again
+    QCOMPARE(window.findChild<QListWidget *>("listBook")->count(), bible == "7" ? 5 : 2);
+}
+
+// Enter and the arrow keys move the live slide only from the live panel. In the
+// search box Enter searches, in every language of the program.
+void AppTest::keysMoveTheLiveSlideOnlyFromItsPanel()
+{
+    installBibles();
+    SoftProjector window;
+    useBible(window, "7");
+    window.show();
+    QVERIFY(QTest::qWaitForWindowActive(&window));
+    auto *live = window.findChild<QListWidget *>("listShow");
+    window.findChild<QLineEdit *>("lineEditBook")->setText("Mark 4 1");
+    window.bibleWidget->findChild<QPushButton *>("btnLive")->click();
+    QSignalSpy searches(window.bibleWidget, &BibleWidget::setWaitCursor);
+    window.findChild<QLineEdit *>("search_ef")->setText("Text");
+
+    for (const char *name : {"search_ef", "lineEditBook", "chapter_ef", "verse_ef", "listBook", "listChapterNum",
+                             "chapter_preview_list", "listWidgetSchedule", "listShow"}) {
+        for (Qt::Key key : {Qt::Key_Return, Qt::Key_Enter, Qt::Key_Right, Qt::Key_Left}) {
+            const QByteArray where = name + QByteArray(" ") + QKeySequence(key).toString().toLatin1();
+            live->setCurrentRow(3);
+            searches.clear();
+            auto *focused = window.findChild<QWidget *>(name);
+            focused->setFocus();
+            QTest::keyClick(focused, key);
+
+            const bool enter = key == Qt::Key_Return || key == Qt::Key_Enter;
+            const int row = focused != live ? 3 : key == Qt::Key_Left ? 2 : 4;
+            QVERIFY2(live->currentRow() == row, where + " moved to row " + QByteArray::number(live->currentRow()));
+            QVERIFY2(searches.count() == (enter && name == QByteArray("search_ef") ? 1 : 0), where);
+        }
+    }
+
+    // Page Up and Page Down work from everywhere
+    window.findChild<QWidget *>("search_ef")->setFocus();
+    live->setCurrentRow(3);
+    QTest::keyClick(QApplication::focusWidget(), Qt::Key_PageDown);
+    QCOMPARE(live->currentRow(), 4);
+    QTest::keyClick(QApplication::focusWidget(), Qt::Key_PageUp);
+    QCOMPARE(live->currentRow(), 3);
+
+    // The same with the Songs tab in front
+    window.findChild<QTabWidget *>("projectTab")->setCurrentWidget(window.songWidget);
+    for (Qt::Key key : {Qt::Key_Return, Qt::Key_Enter}) {
+        live->setCurrentRow(3);
+        live->setFocus();
+        QTest::keyClick(live, key);
+        QCOMPARE(live->currentRow(), 4);
+
+        auto *box = window.findChild<QLineEdit *>("lineEditSearch");
+        box->setPlaceholderText("");
+        box->setFocus();
+        QTest::keyClick(box, key);
+        QCOMPARE(live->currentRow(), 4);
+        QVERIFY(!box->placeholderText().isEmpty()); // the search asks for text
+    }
+}
+
+// Several live verses stay live while the next passage is looked up.
+void AppTest::severalLiveVersesStayLive()
+{
+    installBibles();
+    SoftProjector window;
+    useBible(window, "7");
+    auto *box = window.findChild<QLineEdit *>("lineEditBook");
+    box->setText("Mark 4 3");
+    auto *verses = window.findChild<QListWidget *>("chapter_preview_list");
+    verses->selectionModel()->select(QItemSelection(verses->model()->index(2, 0), verses->model()->index(4, 0)),
+                                     QItemSelectionModel::ClearAndSelect);
+    window.bibleWidget->findChild<QPushButton *>("btnLive")->click();
+    QCOMPARE(liveRows(window), (QList<int>{2, 3, 4}));
+
+    box->setText("Genesis 2 1");
+    QCOMPARE(liveRows(window), (QList<int>{2, 3, 4}));
+    window.on_actionClear_triggered();
+    window.on_actionShow_triggered();
+    QCOMPARE(liveRows(window), (QList<int>{2, 3, 4}));
+    window.nextSlide();
+    QCOMPARE(liveRows(window), QList<int>{5});
+}
+
+// A verse that a Bible does not have leaves no caption either.
+void AppTest::missingVerseHasNoCaption()
+{
+    installBibles();
+    Bible bible;
+    QString verse, caption, id = "8";
+    bible.getVerseAndCaption(verse, caption, "B041C004V008", id, true);
+    QCOMPARE(verse + caption, QString());
+    bible.getVerseAndCaption(verse, caption, "B099C001V001,B099C001V002", id, true);
+    QCOMPARE(verse + caption, QString());
+
+    bible.getVerseAndCaption(verse, caption, "B041C004V007,B041C004V008", id, true);
+    QCOMPARE(caption, QString("От Марка 4:7-7 (RST)"));
+    bible.getVerseAndCaption(verse, caption, "B041C004V007", id, true);
+    QCOMPARE(caption, QString("От Марка 4:7 (RST)"));
+}
+
+// Printing with a book box that matches no book does nothing.
+void AppTest::printWithoutABook()
+{
+    installBibles();
+    SoftProjector window;
+    useBible(window, "7");
+    window.findChild<QLineEdit *>("lineEditBook")->setText("no such book");
+    DialogAnswers answers;
+    window.on_actionPrint_triggered();
+}
+
+// A saved screen that is switched off must not stop the start. Display 1 moves
+// to the last screen there is, the others stay off.
+void AppTest::missingScreenIsNotUsed()
+{
+    if (!onThreeScreens())
+        return;
+    const QList<QScreen *> screens = QGuiApplication::screens();
+    {
+        SoftProjector window;
+        window.mySettings.general.displayScreen = 3;
+        window.mySettings.general.displayScreen2 = 4;
+        window.mySettings.general.displayScreen3 = 1;
+        window.mySettings.general.displayScreen4 = 3;
+    } // saves the settings
+    SoftProjector window;
+    QCOMPARE(window.mySettings.general.displayScreen, 3); // kept for when it is back
+    QCOMPARE(window.pds1->geometry(), screens.at(2)->geometry());
+    QVERIFY(!window.hasDisplayScreen2);
+    QVERIFY(window.hasDisplayScreen3);
+    QCOMPARE(window.pds3->geometry(), screens.at(1)->geometry());
+    QVERIFY(!window.hasDisplayScreen4);
+
+    // Display 1 comes first when it has to move to the screen of another one
+    window.mySettings.general.displayScreen3 = 2;
+    window.positionDisplayWindow();
+    QCOMPARE(window.pds1->geometry(), screens.at(2)->geometry());
+    QVERIFY(!window.hasDisplayScreen3);
+
+    // Nothing changes while every screen is there
+    window.mySettings.general.displayScreen = 1;
+    window.mySettings.general.displayScreen2 = 2;
+    window.mySettings.general.displayScreen3 = -1;
+    window.positionDisplayWindow();
+    QCOMPARE(window.pds1->geometry(), screens.at(1)->geometry());
+    QVERIFY(window.hasDisplayScreen2);
+    QCOMPARE(window.pds2->geometry(), screens.at(2)->geometry());
+    QVERIFY(!window.hasDisplayScreen3);
+}
+
+// OK in Settings while a screen is off keeps the saved screens, except where
+// the operator picked another one.
+void AppTest::settingsKeepAMissingScreen()
+{
+    if (!onThreeScreens())
+        return;
+    GeneralSettings saved;
+    saved.displayScreen = 3;
+    saved.displayScreen2 = 1;
+    saved.displayScreen3 = 4;
+    GeneralSettingWidget widget;
+    widget.setSettings(saved);
+    auto *first = widget.findChild<QComboBox *>("comboBoxDisplayScreen");
+    QCOMPARE(first->currentIndex(), 2); // where the display is now
+    QCOMPARE(widget.getSettings().displayScreen, 3);
+    QCOMPARE(widget.getSettings().displayScreen2, 1);
+    QCOMPARE(widget.getSettings().displayScreen3, 4);
+    QCOMPARE(widget.getSettings().displayScreen4, -1);
+
+    first->setCurrentIndex(0);
+    QCOMPARE(widget.getSettings().displayScreen, 0); // Apply
+    QCOMPARE(widget.getSettings().displayScreen3, 4);
+    first->setCurrentIndex(2);
+    QCOMPARE(widget.getSettings().displayScreen, 2);
+
+    widget.findChild<QPushButton *>("pushButtonDefault")->click();
+    QCOMPARE(widget.getSettings().displayScreen, 0);
+    QCOMPARE(widget.getSettings().displayScreen2, -1);
+    QCOMPARE(widget.getSettings().displayScreen3, -1);
+}
+
+// The same with one screen left, as when the projector is off.
+void AppTest::settingsKeepTheProjectorScreen()
+{
+    GeneralSettings saved;
+    saved.displayScreen = 1;
+    saved.displayScreen2 = 2;
+    GeneralSettingWidget widget;
+    widget.setSettings(saved);
+    QCOMPARE(widget.getSettings().displayScreen, 1);
+    QCOMPARE(widget.getSettings().displayScreen2, 2);
 }
 
 QTEST_MAIN(AppTest)

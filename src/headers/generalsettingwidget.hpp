@@ -39,11 +39,13 @@ public:
 
 private:
     void askForRelaunch();
+    QList<int> shownScreens() const;
 
     Ui::GeneralSettingWidget *ui;
     GeneralSettings mySettings;
     Settings allSetings;
     QStringList monitors;
+    QList<int> loadedScreens; // what the four screen boxes showed before a change
     QStringList themes;
     QList<int> themeIdList;
 

@@ -239,15 +239,25 @@ void SoftProjector::positionDisplayWindow()
         // pds4->setWindowFlags(Qt::WindowStaysOnBottomHint); // Do not show always on top
     }
 
-    qDebug()<< "Screen Count: " << QApplication::primaryScreen()->virtualSiblings().count();
+    const QList<QScreen *> screens = QApplication::primaryScreen()->virtualSiblings();
+    qDebug()<< "Screen Count: " << screens.count();
 
-    if(QApplication::primaryScreen()->virtualSiblings().count() > 1)
+    if(screens.count() > 1)
     {
+        // A saved screen can be missing, because it is off or its cable is out.
+        // Then display 1 moves to the last screen and the others are not shown,
+        // also when display 1 had to take their screen.
+        const int screen1 = qBound(0, mySettings.general.displayScreen, int(screens.count())-1);
+        const auto isAvailable = [&](int screen)
+        {
+            const bool taken = screen == screen1 && screen1 != mySettings.general.displayScreen;
+            return screen >= 0 && screen < screens.count() && !taken;
+        };
 
         // if (desktop->isVirtualDesktop())
         {
             // Move the display widget to screen 1 (secondary screen):
-            pds1->setGeometry(QApplication::primaryScreen()->virtualSiblings().at(mySettings.general.displayScreen)->geometry());
+            pds1->setGeometry(screens.at(screen1)->geometry());
         }
 
         pds1->setCursor(Qt::BlankCursor); //Sets a Blank Mouse to the screen
@@ -265,13 +275,13 @@ void SoftProjector::positionDisplayWindow()
         }
 
         // check if to display secondary display screen
-        if(mySettings.general.displayScreen2>=0)
+        if(isAvailable(mySettings.general.displayScreen2))
         {
             hasDisplayScreen2 = true;
             // if (desktop->isVirtualDesktop())
             {
                 // Move the display widget to screen 1 (secondary screen):
-                pds2->setGeometry(QApplication::primaryScreen()->virtualSiblings().at(mySettings.general.displayScreen2)->geometry());
+                pds2->setGeometry(screens.at(mySettings.general.displayScreen2)->geometry());
                 pds2->resetImGenSize();
 
             }
@@ -291,13 +301,13 @@ void SoftProjector::positionDisplayWindow()
         }
 
         // check if to display tertiary display screen
-        if(mySettings.general.displayScreen3>=0)
+        if(isAvailable(mySettings.general.displayScreen3))
         {
             hasDisplayScreen3 = true;
             // if (desktop->isVirtualDesktop())
             {
                 // Move the display widget to screen 1 (tertiary screen):
-                pds3->setGeometry(QApplication::primaryScreen()->virtualSiblings().at(mySettings.general.displayScreen3)->geometry());
+                pds3->setGeometry(screens.at(mySettings.general.displayScreen3)->geometry());
                 pds3->resetImGenSize();
 
             }
@@ -316,13 +326,13 @@ void SoftProjector::positionDisplayWindow()
         }
 
         // check if to display quaternary display screen
-        if(mySettings.general.displayScreen4>=0)
+        if(isAvailable(mySettings.general.displayScreen4))
         {
             hasDisplayScreen4 = true;
             // if (desktop->isVirtualDesktop())
             {
                 // Move the display widget to screen 1 (quaternary screen):
-                pds4->setGeometry(QApplication::primaryScreen()->virtualSiblings().at(mySettings.general.displayScreen4)->geometry());
+                pds4->setGeometry(screens.at(mySettings.general.displayScreen4)->geometry());
                 pds4->resetImGenSize();
 
             }
@@ -348,7 +358,7 @@ void SoftProjector::positionDisplayWindow()
         // Single monitor only: Do not show on strat up.
         // Will be shown only when items were sent to the projector.
         qDebug()<< "Setting Primary screen";
-        pds1->setGeometry(QApplication::primaryScreen()->virtualSiblings().at(0)->geometry());
+        pds1->setGeometry(screens.at(0)->geometry());
         pds1->resetImGenSize();
         showDisplayScreen(false);
         isSingleScreen = true;
@@ -545,17 +555,15 @@ void SoftProjector::keyPressEvent(QKeyEvent *event)
         ui->projectTab->setCurrentWidget(bibleWidget);
         bibleWidget->setBibleSearchActive();
     }
-    else if(key == Qt::Key_Left)
-        prevSlide();
     else if(key == Qt::Key_Back)
         prevSlide();
-    else if(key == Qt::Key_Right)
-        nextSlide();
     else if(key == Qt::Key_Forward)
         nextSlide();
-    else if(key == Qt::Key_Return)
-        nextSlide();
-    else if(key == Qt::Key_Enter)
+    // The boxes and lists pass on the keys they have no use for. Only from the
+    // live panel may these move the live slide.
+    else if(key == Qt::Key_Left && ui->listShow->hasFocus())
+        prevSlide();
+    else if((key == Qt::Key_Right || key == Qt::Key_Return || key == Qt::Key_Enter) && ui->listShow->hasFocus())
         nextSlide();
     else
         QMainWindow::keyPressEvent(event);
@@ -641,7 +649,12 @@ void SoftProjector::setChapterList(QStringList chapter_list, QString caption, QI
         ui->rbMultiVerse->setChecked(false);
 
     ui->listShow->setCurrentRow(selectedItems.first().top());
-    ui->listShow->selectionModel()->select(selectedItems,QItemSelectionModel::Select);
+    // Mark the rows in this list. The selection belongs to the list in the Bible
+    // tab, and its marks would be gone when another chapter is opened there.
+    QItemSelection liveItems;
+    for(const QItemSelectionRange &range : std::as_const(selectedItems))
+        liveItems.select(ui->listShow->model()->index(range.top(),0), ui->listShow->model()->index(range.bottom(),0));
+    ui->listShow->selectionModel()->select(liveItems,QItemSelectionModel::Select);
     ui->listShow->setFocus();
     new_list = false;
     updateScreen();
@@ -1826,6 +1839,9 @@ void SoftProjector::on_rbMultiVerse_toggled(bool checked)
 
 void SoftProjector::on_actionPrint_triggered()
 {
+    if(ui->projectTab->currentIndex() == 0 && !bibleWidget->isChapterOpen())
+        return; // the book box matches no book
+
     PrintPreviewDialog* p;
     p = new PrintPreviewDialog(this);
     if(ui->projectTab->currentIndex() == 0)

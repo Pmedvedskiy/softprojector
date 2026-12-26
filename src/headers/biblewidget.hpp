@@ -62,6 +62,7 @@ public slots:
     void clearHistory();
     bool setSelectedHistory(BibleHistory &b);
     bool isVerseSelected();
+    bool isChapterOpen();
     void setBibleBookActive();
     void setBibleSearchActive();
 
@@ -95,6 +96,7 @@ private slots:
 private:
     bool openVerses(const QStringList &ids);
     QList<QStringList> openVerseCandidates();
+    void showBooks(const QStringList &books);
     void updateOperatorBibleButton();
 
     BibleVersionSettings mySettings;

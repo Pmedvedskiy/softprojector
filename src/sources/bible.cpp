@@ -255,6 +255,13 @@ void Bible::getVerseAndCaption(QString& verse, QString& caption, QString verId, 
         sq.clear();
     }
 
+    if(book.isEmpty())
+    {
+        // This Bible does not have the verse
+        caption.clear();
+        return;
+    }
+
     // Add book name to caption
     sq.exec("SELECT book_name FROM BibleBooks WHERE id = "
             + book + " AND bible_id = " + bibId);
