@@ -14,6 +14,7 @@
 #undef main
 
 #include "biblesettingwidget.hpp"
+#include "generalsettingwidget.hpp"
 #include "imagegenerator.hpp"
 
 namespace {
@@ -40,6 +41,7 @@ private slots:
     void scheduleKeepsEveryName();
 
     void settingsReplaceADeletedBible();
+    void settingsShowTheDrawingChoice();
 
 private:
     QTemporaryDir dir;
@@ -200,6 +202,27 @@ void AppTest::settingsReplaceADeletedBible()
     settings.getBibleVersions(screens[0], screens[1], screens[2], screens[3]);
     for (const BibleVersionSettings &screen : screens)
         QCOMPARE(screen.primaryBible, QString("5"));
+}
+
+// The items in Settings are matched to the choices by their place in the list.
+void AppTest::settingsShowTheDrawingChoice()
+{
+    QSettings::setPath(QSettings::NativeFormat, QSettings::UserScope, dir.path());
+    GeneralSettingWidget widget;
+    QComboBox *box = widget.findChild<QComboBox *>("comboBoxDisplayDrawing");
+    QVERIFY(box);
+    QCOMPARE(box->count(), int(DisplayDrawing::choices().size()));
+    QCOMPARE(box->itemText(1), QString("OpenGL"));
+
+    widget.setSettings(GeneralSettings());
+    QCOMPARE(box->currentIndex(), 0);
+
+    // A click saves the choice and says that it needs a restart.
+    QTimer::singleShot(0, [] { if (QWidget *note = QApplication::activeModalWidget()) note->close(); });
+    emit box->activated(2);
+    QCOMPARE(DisplayDrawing::choice(), QString("software"));
+    widget.setSettings(GeneralSettings());
+    QCOMPARE(box->currentIndex(), 2);
 }
 
 QTEST_MAIN(AppTest)

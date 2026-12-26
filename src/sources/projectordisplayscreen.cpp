@@ -19,8 +19,10 @@
 
 #include "../3rdparty/headers/qmediaplaylist.h"
 #include "../headers/projectordisplayscreen.hpp"
-#include "../headers/displayborder.hpp"
+#include "../headers/displaydrawing.hpp"
+#include "../headers/displaylog.hpp"
 #include "ui_projectordisplayscreen.h"
+#include <QMessageBox>
 #ifdef Q_OS_WIN
 #include <qpa/qplatformwindow_p.h>
 #include <qt_windows.h>
@@ -38,6 +40,18 @@ ProjectorDisplayScreen::ProjectorDisplayScreen(QWidget *parent) :
     QWidget *w = QWidget::createWindowContainer(dispView,this);
     dispView->setSource(QUrl("qrc:/qml/qml/DisplayArea.qml"));
     ui->verticalLayout->addWidget(w);
+
+    // Until the first picture is drawn the window shows its own background,
+    // which is white or light gray by default: a flash on the projector.
+    QPalette black = palette();
+    black.setColor(QPalette::Window, Qt::black);
+    setPalette(black);
+    dispView->setColor(Qt::black);
+    dispView->installEventFilter(this);
+
+    // Without this Qt ends the program when it cannot draw. Queued, because the
+    // message box must not open in the middle of drawing.
+    connect(dispView, &QQuickWindow::sceneGraphError, this, &ProjectorDisplayScreen::cannotDraw, Qt::QueuedConnection);
 
     // Create Display object for retriaving signals back from the display screen
     QObject *dispObj = dispView->rootObject();
@@ -272,12 +286,17 @@ void ProjectorDisplayScreen::videoPlaybackStateChanged(int state)
 void ProjectorDisplayScreen::showEvent(QShowEvent *event)
 {
     QWidget::showEvent(event);
+    log("opening");
+    // Only the first picture is logged. It is drawn on another thread.
+    connect(dispView, &QQuickWindow::frameSwapped, this, &ProjectorDisplayScreen::frameShown,
+            Qt::ConnectionType(Qt::QueuedConnection | Qt::SingleShotConnection | Qt::UniqueConnection));
 #ifdef Q_OS_WIN
-    // Keep a WS_BORDER style on the full screen display window. Without it,
-    // DWM can treat the window as an exclusive full screen application the
-    // first time it opens, which briefly blanks the other monitor on PCs whose
-    // monitors run at different refresh rates. nativeEvent() makes the window
-    // larger by the border, so the frame lies off the picture.
+    // Keep a WS_BORDER style on the full screen display window. The window is
+    // as large as its monitor, so the picture inside the border is one pixel
+    // smaller on every side and never covers the monitor: with every version
+    // where it did, the main monitor of the church PC went black for a moment
+    // (LESSONS.md, "the picture must not cover the whole monitor").
+    // nativeEvent() paints the border black, so it is not seen.
     // Set at every show, because the native window can be a new one.
     QWindow *w = windowHandle();
     auto *ww = w ? w->nativeInterface<QNativeInterface::Private::QWindowsWindow>() : nullptr;
@@ -297,7 +316,7 @@ void ProjectorDisplayScreen::showEvent(QShowEvent *event)
                           | WS_POPUP | WS_BORDER | WS_CLIPCHILDREN | WS_CLIPSIBLINGS);
 
     // Qt made the window full screen before this event, without the border.
-    // Ask for the monitor again; nativeEvent() grows the request by the border.
+    // SWP_FRAMECHANGED makes Windows take the border out of the picture area.
     MONITORINFO mi = {};
     mi.cbSize = sizeof(mi);
     if(GetMonitorInfoW(MonitorFromWindow(hwnd, MONITOR_DEFAULTTONEAREST), &mi))
@@ -308,43 +327,146 @@ void ProjectorDisplayScreen::showEvent(QShowEvent *event)
 #endif
 }
 
+bool ProjectorDisplayScreen::eventFilter(QObject *watched, QEvent *event)
+{
+    // The first time the picture window opens, Windows shows it white until the
+    // graphics card is ready to draw, about a tenth of a second. Fill it black
+    // before that starts. Once is enough: later it opens with its last picture.
+    if(watched == dispView && event->type() == QEvent::Expose && dispView->isExposed())
+    {
+        dispView->removeEventFilter(this);
 #ifdef Q_OS_WIN
+        const HWND hwnd = reinterpret_cast<HWND>(dispView->winId());
+        RECT all = {};
+        GetClientRect(hwnd, &all);
+        if(HDC dc = GetDC(hwnd))
+        {
+            FillRect(dc, &all, static_cast<HBRUSH>(GetStockObject(BLACK_BRUSH)));
+            ReleaseDC(hwnd, dc);
+            GdiFlush();
+        }
+#endif
+    }
+    return QWidget::eventFilter(watched, event);
+}
+
+void ProjectorDisplayScreen::hideEvent(QHideEvent *event)
+{
+    QWidget::hideEvent(event);
+    log("closed");
+}
+
+void ProjectorDisplayScreen::frameShown()
+{
+    log("first picture, drawn with "
+        + DisplayDrawing::apiName(dispView->rendererInterface()->graphicsApi()));
+}
+
+// A choice in Settings that this PC cannot do must not stay for the next start.
+void ProjectorDisplayScreen::cannotDraw(QQuickWindow::SceneGraphError, const QString &error)
+{
+    log("cannot draw: " + error);
+    hide(); // it may be on top of the message, and it shows nothing
+
+    // Qt reports it again at every try. By then another choice may be saved.
+    static bool told = false;
+    if(told)
+        return;
+    told = true;
+    DisplayDrawing::setChoice(DisplayDrawing::choices().first());
+    QMessageBox::warning(nullptr, "SoftProjector",
+                         tr("The display cannot be drawn on this computer. It is set back to Standard "
+                            "in Settings. Re-launch SoftProjector."));
+}
+
+void ProjectorDisplayScreen::log(const QString &what)
+{
+    DisplayLog::write(objectName() + ": " + what);
+}
+
+#ifdef Q_OS_WIN
+// Fill everything outside the picture area, which is only the border, black.
+static void paintBorderBlack(HWND hwnd)
+{
+    RECT window = {}, picture = {};
+    POINT origin = {};
+    GetWindowRect(hwnd, &window);
+    GetClientRect(hwnd, &picture);
+    ClientToScreen(hwnd, &origin);
+    OffsetRect(&picture, origin.x - window.left, origin.y - window.top);
+    OffsetRect(&window, -window.left, -window.top);
+    if(HDC dc = GetWindowDC(hwnd))
+    {
+        ExcludeClipRect(dc, picture.left, picture.top, picture.right, picture.bottom);
+        FillRect(dc, &window, static_cast<HBRUSH>(GetStockObject(BLACK_BRUSH)));
+        ReleaseDC(hwnd, dc);
+    }
+}
+
+// Whether the rectangle is meant to cover the monitor: exactly, with the border
+// outside it, or a few pixels off, because Qt rounds a size at a scale such as 1.5.
+static bool isAboutTheMonitor(const WINDOWPOS &pos, const RECT &monitor)
+{
+    const int slack = 4;
+    return qAbs(pos.x - monitor.left) <= slack && qAbs(pos.y - monitor.top) <= slack
+            && qAbs(pos.x + pos.cx - monitor.right) <= slack
+            && qAbs(pos.y + pos.cy - monitor.bottom) <= slack;
+}
+
 bool ProjectorDisplayScreen::nativeEvent(const QByteArray &eventType, void *message, qintptr *result)
 {
-    // The border from showEvent() keeps DWM from blanking the other monitor,
-    // but inside the monitor it shows as a frame on the projector. So whenever
-    // the bordered window is about to cover its monitor, make it larger
-    // by the border: the frame lies outside and the client area is the monitor.
-    // Everything here is in native pixels, whatever the display scaling is.
     const MSG *msg = static_cast<const MSG *>(message);
-    if(msg->message == WM_WINDOWPOSCHANGING)
+    // A border without a caption: only the full screen window has that.
+    const bool bordered = (GetWindowLongPtrW(msg->hwnd, GWL_STYLE) & WS_CAPTION) == WS_BORDER;
+    switch(msg->message)
     {
+    case WM_NCPAINT:
+        if(!bordered)
+            break;
+        paintBorderBlack(msg->hwnd);
+        *result = 0;
+        return true;
+    case WM_NCACTIVATE:
+        if(!bordered)
+            break;
+        // -1 tells Windows not to paint its own gray border over ours.
+        *result = DefWindowProcW(msg->hwnd, WM_NCACTIVATE, msg->wParam, -1);
+        return true;
+    case WM_WINDOWPOSCHANGING:
+    {
+        // setGeometry() on an open display, as when Settings moves it to another
+        // monitor, asks for the picture to cover the monitor and puts the border
+        // around it. Keep the window itself exactly as large as the monitor.
         auto *pos = reinterpret_cast<WINDOWPOS *>(msg->lParam);
-        const DWORD style = DWORD(GetWindowLongPtrW(msg->hwnd, GWL_STYLE));
-        // A border without a caption: only the full screen window has that.
-        if(!(pos->flags & (SWP_NOMOVE | SWP_NOSIZE)) && (style & WS_CAPTION) == WS_BORDER)
+        if(!bordered || (pos->flags & (SWP_NOMOVE | SWP_NOSIZE)))
+            break;
+        const RECT asked = { pos->x, pos->y, pos->x + pos->cx, pos->y + pos->cy };
+        MONITORINFO mi = {};
+        mi.cbSize = sizeof(mi);
+        if(GetMonitorInfoW(MonitorFromRect(&asked, MONITOR_DEFAULTTONEAREST), &mi)
+                && isAboutTheMonitor(*pos, mi.rcMonitor))
         {
-            const RECT asked = { pos->x, pos->y, pos->x + pos->cx, pos->y + pos->cy };
-            MONITORINFO mi = {};
-            mi.cbSize = sizeof(mi);
-            RECT frame = {};
-            if(GetMonitorInfoW(MonitorFromRect(&asked, MONITOR_DEFAULTTONEAREST), &mi)
-                    && AdjustWindowRectExForDpi(&frame, style, FALSE,
-                                                DWORD(GetWindowLongPtrW(msg->hwnd, GWL_EXSTYLE)),
-                                                GetDpiForWindow(msg->hwnd)))
-            {
-                const QRect monitor(mi.rcMonitor.left, mi.rcMonitor.top,
-                                    mi.rcMonitor.right - mi.rcMonitor.left,
-                                    mi.rcMonitor.bottom - mi.rcMonitor.top);
-                // frame.left is minus the border width Windows itself uses.
-                const QRect r = withBorderOutside(QRect(pos->x, pos->y, pos->cx, pos->cy),
-                                                  monitor, -frame.left);
-                pos->x = r.x();
-                pos->y = r.y();
-                pos->cx = r.width();
-                pos->cy = r.height();
-            }
+            pos->x = mi.rcMonitor.left;
+            pos->y = mi.rcMonitor.top;
+            pos->cx = mi.rcMonitor.right - mi.rcMonitor.left;
+            pos->cy = mi.rcMonitor.bottom - mi.rcMonitor.top;
         }
+        break;
+    }
+    case WM_WINDOWPOSCHANGED:
+    {
+        const auto *pos = reinterpret_cast<const WINDOWPOS *>(msg->lParam);
+        log(QString("window at %1,%2 size %3x%4%5%6")
+            .arg(pos->x).arg(pos->y).arg(pos->cx).arg(pos->cy)
+            .arg(pos->flags & SWP_SHOWWINDOW ? " shown" : "",
+                 pos->flags & SWP_HIDEWINDOW ? " hidden" : ""));
+        break;
+    }
+    case WM_DISPLAYCHANGE:
+        log("Windows reports a changed screen mode");
+        break;
+    default:
+        break;
     }
     return QWidget::nativeEvent(eventType, message, result); // Qt handles the message too
 }
