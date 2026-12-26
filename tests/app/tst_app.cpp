@@ -898,6 +898,7 @@ void AppTest::settingsShowTheDrawingChoice()
 // but Bible 8 has no Mark 4:8.
 void AppTest::installBibles()
 {
+    QVERIFY(QSqlDatabase::database().transaction());
     run("DELETE FROM BibleVersions");
     run("DELETE FROM BibleBooks");
     run("DELETE FROM BibleVerse");
@@ -921,14 +922,13 @@ void AppTest::installBibles()
             }
         }
     }
+    QVERIFY(QSqlDatabase::database().commit());
 }
 
 void AppTest::useBible(SoftProjector &window, const QString &id)
 {
+    window.mySettings.bibleSets = BibleVersionSettings();
     window.mySettings.bibleSets.primaryBible = id;
-    window.mySettings.bibleSets.secondaryBible = "none";
-    window.mySettings.bibleSets.trinaryBible = "none";
-    window.mySettings.bibleSets.operatorBible = id;
     window.bibleWidget->setSettings(window.mySettings.bibleSets);
 }
 

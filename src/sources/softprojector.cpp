@@ -247,7 +247,7 @@ void SoftProjector::positionDisplayWindow()
         // A saved screen can be missing, because it is off or its cable is out.
         // Then display 1 moves to the last screen and the others are not shown,
         // also when display 1 had to take their screen.
-        const int screen1 = qBound(0, mySettings.general.displayScreen, int(screens.count())-1);
+        const int screen1 = mySettings.general.availableDisplayScreen(screens.count());
         const auto isAvailable = [&](int screen)
         {
             const bool taken = screen == screen1 && screen1 != mySettings.general.displayScreen;
@@ -538,6 +538,9 @@ void SoftProjector::keyPressEvent(QKeyEvent *event)
 {
     // Will get called when a key is pressed
     int key = event->key();
+    // The boxes and lists pass on the keys they have no use for. Enter and the
+    // arrows may move the live slide only from the live panel.
+    const bool inLivePanel = ui->listShow->hasFocus();
     if(key == Qt::Key_F6)
     {
         ui->projectTab->setCurrentWidget(bibleWidget);
@@ -555,15 +558,10 @@ void SoftProjector::keyPressEvent(QKeyEvent *event)
         ui->projectTab->setCurrentWidget(bibleWidget);
         bibleWidget->setBibleSearchActive();
     }
-    else if(key == Qt::Key_Back)
+    else if(key == Qt::Key_Back || (key == Qt::Key_Left && inLivePanel))
         prevSlide();
-    else if(key == Qt::Key_Forward)
-        nextSlide();
-    // The boxes and lists pass on the keys they have no use for. Only from the
-    // live panel may these move the live slide.
-    else if(key == Qt::Key_Left && ui->listShow->hasFocus())
-        prevSlide();
-    else if((key == Qt::Key_Right || key == Qt::Key_Return || key == Qt::Key_Enter) && ui->listShow->hasFocus())
+    else if(key == Qt::Key_Forward
+            || ((key == Qt::Key_Right || key == Qt::Key_Return || key == Qt::Key_Enter) && inLivePanel))
         nextSlide();
     else
         QMainWindow::keyPressEvent(event);
@@ -649,12 +647,10 @@ void SoftProjector::setChapterList(QStringList chapter_list, QString caption, QI
         ui->rbMultiVerse->setChecked(false);
 
     ui->listShow->setCurrentRow(selectedItems.first().top());
-    // Mark the rows in this list. The selection belongs to the list in the Bible
-    // tab, and its marks would be gone when another chapter is opened there.
-    QItemSelection liveItems;
-    for(const QItemSelectionRange &range : std::as_const(selectedItems))
-        liveItems.select(ui->listShow->model()->index(range.top(),0), ui->listShow->model()->index(range.bottom(),0));
-    ui->listShow->selectionModel()->select(liveItems,QItemSelectionModel::Select);
+    // By row: the selection belongs to the list in the Bible tab, and its marks
+    // would be gone when another chapter is opened there.
+    for(const QModelIndex &index : selectedItems.indexes())
+        ui->listShow->item(index.row())->setSelected(true);
     ui->listShow->setFocus();
     new_list = false;
     updateScreen();
@@ -1839,16 +1835,16 @@ void SoftProjector::on_rbMultiVerse_toggled(bool checked)
 
 void SoftProjector::on_actionPrint_triggered()
 {
-    if(ui->projectTab->currentIndex() == 0 && !bibleWidget->isChapterOpen())
-        return; // the book box matches no book
-
     PrintPreviewDialog* p;
     p = new PrintPreviewDialog(this);
     if(ui->projectTab->currentIndex() == 0)
     {
-        p->setText(mySettings.bibleSets.operatorBible + "," + mySettings.bibleSets.primaryBible,
-                   bibleWidget->getCurrentBook(),bibleWidget->getCurrentChapter());
-        p->exec();
+        if(bibleWidget->isChapterOpen()) // not when the book box matches no book
+        {
+            p->setText(mySettings.bibleSets.operatorBible + "," + mySettings.bibleSets.primaryBible,
+                       bibleWidget->getCurrentBook(),bibleWidget->getCurrentChapter());
+            p->exec();
+        }
     }
     else if (ui->projectTab->currentIndex() == 1)
     {

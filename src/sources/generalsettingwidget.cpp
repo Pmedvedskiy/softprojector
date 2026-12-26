@@ -104,9 +104,8 @@ void GeneralSettingWidget::loadSettings()
     ui->comboBoxDisplayScreen_4->addItem(tr("none"));
     ui->comboBoxDisplayScreen_4->addItems(monitors);
 
-    // Set primary display screen, the last one when the saved one is missing, as
-    // in SoftProjector::positionDisplayWindow
-    ui->comboBoxDisplayScreen->setCurrentIndex(qBound(0, mySettings.displayScreen, screen_count-1));
+    // Set primary display screen
+    ui->comboBoxDisplayScreen->setCurrentIndex(mySettings.availableDisplayScreen(screen_count));
 
     // Set secondary display screen
     if(mySettings.displayScreen2<-1 || mySettings.displayScreen2>=screen_count)
