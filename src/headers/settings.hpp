@@ -298,6 +298,8 @@ class GeneralSettings
 {   // To store General Program Settings
 public:
     GeneralSettings();
+    // Where display 1 is: the last screen when the saved one is missing
+    int availableDisplayScreen(int screenCount) const { return qBound(0, displayScreen, screenCount-1); }
     bool displayIsOnTop;
     bool useDarkTheme;
     int displayScreen; // stores primary display screen location

@@ -53,6 +53,8 @@ SongWidget::SongWidget(QWidget *parent) :
 
     isSpinboxEditing = false;
 
+    connect(ui->lineEditSearch, &QLineEdit::returnPressed, this, &SongWidget::on_pushButtonSearch_clicked);
+
     // set highligher
     highlight = new HighlighterDelegate(ui->listPreview);
     ui->listWidgetDummy->setVisible(false);
