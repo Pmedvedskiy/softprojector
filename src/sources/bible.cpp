@@ -231,7 +231,9 @@ void Bible::getVerseAndCaption(QString& verse, QString& caption, QString verId, 
             }
             else
             {
-                caption =" " + chapter + ":" + verse_nfirst + "-" + verse_n;
+                caption =" " + chapter + ":" + verse_nfirst;
+                if(verse_n != verse_nfirst)
+                    caption += "-" + verse_n;
                 verse = " (" + verse_n + ") " + verse;
                 verse_show += verse;
                 if(!verse_show.startsWith(" ("))
@@ -253,6 +255,13 @@ void Bible::getVerseAndCaption(QString& verse, QString& caption, QString verId, 
         book = sq.value(0).toString();
         caption =" " + sq.value(1).toString() + ":" + sq.value(2).toString();
         sq.clear();
+    }
+
+    if(book.isEmpty())
+    {
+        // This Bible does not have the verse
+        caption.clear();
+        return;
     }
 
     // Add book name to caption

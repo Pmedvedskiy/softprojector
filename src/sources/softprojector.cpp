@@ -239,15 +239,25 @@ void SoftProjector::positionDisplayWindow()
         // pds4->setWindowFlags(Qt::WindowStaysOnBottomHint); // Do not show always on top
     }
 
-    qDebug()<< "Screen Count: " << QApplication::primaryScreen()->virtualSiblings().count();
+    const QList<QScreen *> screens = QApplication::primaryScreen()->virtualSiblings();
+    qDebug()<< "Screen Count: " << screens.count();
 
-    if(QApplication::primaryScreen()->virtualSiblings().count() > 1)
+    if(screens.count() > 1)
     {
+        // A saved screen can be missing, because it is off or its cable is out.
+        // Then display 1 moves to the last screen and the others are not shown,
+        // also when display 1 had to take their screen.
+        const int screen1 = mySettings.general.availableDisplayScreen(screens.count());
+        const auto isAvailable = [&](int screen)
+        {
+            const bool taken = screen == screen1 && screen1 != mySettings.general.displayScreen;
+            return screen >= 0 && screen < screens.count() && !taken;
+        };
 
         // if (desktop->isVirtualDesktop())
         {
             // Move the display widget to screen 1 (secondary screen):
-            pds1->setGeometry(QApplication::primaryScreen()->virtualSiblings().at(mySettings.general.displayScreen)->geometry());
+            pds1->setGeometry(screens.at(screen1)->geometry());
         }
 
         pds1->setCursor(Qt::BlankCursor); //Sets a Blank Mouse to the screen
@@ -265,13 +275,13 @@ void SoftProjector::positionDisplayWindow()
         }
 
         // check if to display secondary display screen
-        if(mySettings.general.displayScreen2>=0)
+        if(isAvailable(mySettings.general.displayScreen2))
         {
             hasDisplayScreen2 = true;
             // if (desktop->isVirtualDesktop())
             {
                 // Move the display widget to screen 1 (secondary screen):
-                pds2->setGeometry(QApplication::primaryScreen()->virtualSiblings().at(mySettings.general.displayScreen2)->geometry());
+                pds2->setGeometry(screens.at(mySettings.general.displayScreen2)->geometry());
                 pds2->resetImGenSize();
 
             }
@@ -291,13 +301,13 @@ void SoftProjector::positionDisplayWindow()
         }
 
         // check if to display tertiary display screen
-        if(mySettings.general.displayScreen3>=0)
+        if(isAvailable(mySettings.general.displayScreen3))
         {
             hasDisplayScreen3 = true;
             // if (desktop->isVirtualDesktop())
             {
                 // Move the display widget to screen 1 (tertiary screen):
-                pds3->setGeometry(QApplication::primaryScreen()->virtualSiblings().at(mySettings.general.displayScreen3)->geometry());
+                pds3->setGeometry(screens.at(mySettings.general.displayScreen3)->geometry());
                 pds3->resetImGenSize();
 
             }
@@ -316,13 +326,13 @@ void SoftProjector::positionDisplayWindow()
         }
 
         // check if to display quaternary display screen
-        if(mySettings.general.displayScreen4>=0)
+        if(isAvailable(mySettings.general.displayScreen4))
         {
             hasDisplayScreen4 = true;
             // if (desktop->isVirtualDesktop())
             {
                 // Move the display widget to screen 1 (quaternary screen):
-                pds4->setGeometry(QApplication::primaryScreen()->virtualSiblings().at(mySettings.general.displayScreen4)->geometry());
+                pds4->setGeometry(screens.at(mySettings.general.displayScreen4)->geometry());
                 pds4->resetImGenSize();
 
             }
@@ -348,7 +358,7 @@ void SoftProjector::positionDisplayWindow()
         // Single monitor only: Do not show on strat up.
         // Will be shown only when items were sent to the projector.
         qDebug()<< "Setting Primary screen";
-        pds1->setGeometry(QApplication::primaryScreen()->virtualSiblings().at(0)->geometry());
+        pds1->setGeometry(screens.at(0)->geometry());
         pds1->resetImGenSize();
         showDisplayScreen(false);
         isSingleScreen = true;
@@ -480,7 +490,7 @@ void SoftProjector::applySetting(GeneralSettings &g, Theme &t, SlideShowSettings
 
 void SoftProjector::closeEvent(QCloseEvent *event)
 {
-    if(is_schedule_saved || schedule_file_path.isEmpty())
+    if(!hasUnsavedSchedule())
     {
         QCoreApplication::exit(0);
         event->accept();
@@ -528,6 +538,9 @@ void SoftProjector::keyPressEvent(QKeyEvent *event)
 {
     // Will get called when a key is pressed
     int key = event->key();
+    // The boxes and lists pass on the keys they have no use for. Enter and the
+    // arrows may move the live slide only from the live panel.
+    const bool inLivePanel = ui->listShow->hasFocus();
     if(key == Qt::Key_F6)
     {
         ui->projectTab->setCurrentWidget(bibleWidget);
@@ -545,17 +558,10 @@ void SoftProjector::keyPressEvent(QKeyEvent *event)
         ui->projectTab->setCurrentWidget(bibleWidget);
         bibleWidget->setBibleSearchActive();
     }
-    else if(key == Qt::Key_Left)
+    else if(key == Qt::Key_Back || (key == Qt::Key_Left && inLivePanel))
         prevSlide();
-    else if(key == Qt::Key_Back)
-        prevSlide();
-    else if(key == Qt::Key_Right)
-        nextSlide();
-    else if(key == Qt::Key_Forward)
-        nextSlide();
-    else if(key == Qt::Key_Return)
-        nextSlide();
-    else if(key == Qt::Key_Enter)
+    else if(key == Qt::Key_Forward
+            || ((key == Qt::Key_Right || key == Qt::Key_Return || key == Qt::Key_Enter) && inLivePanel))
         nextSlide();
     else
         QMainWindow::keyPressEvent(event);
@@ -641,7 +647,10 @@ void SoftProjector::setChapterList(QStringList chapter_list, QString caption, QI
         ui->rbMultiVerse->setChecked(false);
 
     ui->listShow->setCurrentRow(selectedItems.first().top());
-    ui->listShow->selectionModel()->select(selectedItems,QItemSelectionModel::Select);
+    // By row: the selection belongs to the list in the Bible tab, and its marks
+    // would be gone when another chapter is opened there.
+    for(const QModelIndex &index : selectedItems.indexes())
+        ui->listShow->item(index.row())->setSelected(true);
     ui->listShow->setFocus();
     new_list = false;
     updateScreen();
@@ -1830,9 +1839,12 @@ void SoftProjector::on_actionPrint_triggered()
     p = new PrintPreviewDialog(this);
     if(ui->projectTab->currentIndex() == 0)
     {
-        p->setText(mySettings.bibleSets.operatorBible + "," + mySettings.bibleSets.primaryBible,
-                   bibleWidget->getCurrentBook(),bibleWidget->getCurrentChapter());
-        p->exec();
+        if(bibleWidget->isChapterOpen()) // not when the book box matches no book
+        {
+            p->setText(mySettings.bibleSets.operatorBible + "," + mySettings.bibleSets.primaryBible,
+                       bibleWidget->getCurrentBook(),bibleWidget->getCurrentChapter());
+            p->exec();
+        }
     }
     else if (ui->projectTab->currentIndex() == 1)
     {
@@ -2173,9 +2185,15 @@ void SoftProjector::on_actionMoveScheduleBottom_triggered()
     }
 }
 
+// A list that has no file yet counts too, unless it is empty
+bool SoftProjector::hasUnsavedSchedule() const
+{
+    return !is_schedule_saved && (!schedule_file_path.isEmpty() || !schedule.isEmpty());
+}
+
 void SoftProjector::on_actionNewSchedule_triggered()
 {
-    if(!is_schedule_saved && !schedule_file_path.isEmpty())
+    if(hasUnsavedSchedule())
     {
         QMessageBox mb(this);
         mb.setWindowTitle(tr("Save Schedule?"));
@@ -2214,7 +2232,7 @@ void SoftProjector::on_actionNewSchedule_triggered()
 
 void SoftProjector::on_actionOpenSchedule_triggered()
 {
-    if(!is_schedule_saved && !schedule_file_path.isEmpty())
+    if(hasUnsavedSchedule())
     {
         QMessageBox mb(this);
         mb.setWindowTitle(tr("Save Schedule?"));
@@ -2248,10 +2266,7 @@ void SoftProjector::on_actionOpenSchedule_triggered()
                                                 tr("SoftProjector schedule file ") + "(*.spsc)");
     if(!path.isEmpty())
     {
-        schedule_file_path = path;
-        openSchedule();
-        is_schedule_saved = true;
-        updateWindowText();
+        openSchedule(path);
     }
 }
 
@@ -2270,12 +2285,19 @@ void SoftProjector::on_actionSaveScheduleAs_triggered()
                                                 tr("SoftProjector schedule file ") + "(*.spsc)");
     if(!path.isEmpty())
     {
+        if(!path.endsWith(".spsc"))
+        {
+            // The file dialog has not asked about the file with this ending
+            path += ".spsc";
+            if(QFile::exists(path) &&
+                    QMessageBox::question(this,tr("Save Schedule?"),
+                                          tr("%1 already exists.\nDo you want to replace it?").arg(QFileInfo(path).fileName()),
+                                          QMessageBox::Yes | QMessageBox::No,QMessageBox::No) != QMessageBox::Yes)
+                return;
+        }
         const QString old_path = schedule_file_path;
         const bool was_saved = is_schedule_saved;
-        if(path.endsWith(".spsc"))
-            schedule_file_path = path;
-        else
-            schedule_file_path = path + ".spsc";
+        schedule_file_path = path;
         if(!saveSchedule(true))
         {
             // The schedule still belongs to the file it came from
@@ -2289,7 +2311,7 @@ void SoftProjector::on_actionSaveScheduleAs_triggered()
 
 void SoftProjector::on_actionCloseSchedule_triggered()
 {
-    if(!is_schedule_saved && !schedule_file_path.isEmpty())
+    if(hasUnsavedSchedule())
     {
         QMessageBox mb(this);
         mb.setWindowTitle(tr("Save Schedule?"));
@@ -2613,24 +2635,29 @@ void SoftProjector::saveScheduleItemUpdate(QSqlQuery &q, int scid, const Announc
 
 }
 
-void SoftProjector::openSchedule()
+void SoftProjector::openSchedule(const QString &path)
 {
+    // When the file cannot be opened the user is told, and the earlier schedule
+    // stays open with its own file.
+    QList<Schedule> items;
+    bool opened = false;
+    QString message = tr("The schedule could not be opened.\n"
+                         "The file may be damaged, or it is not a schedule.");
     QProgressDialog progress;
     progress.setMaximum(0);
     progress.setLabelText(tr("Opening schedule file..."));
     progress.show();
     {
         QSqlDatabase db = QSqlDatabase::addDatabase("QSQLITE","spsc");
-        db.setDatabaseName(schedule_file_path);
+        db.setDatabaseName(path);
         if(db.open())
         {
             QSqlQuery sq(db);
-            sq.exec("PRAGMA user_version");
-            sq.first();
-            int scVer = sq.value(0).toInt();
+            const bool readable = sq.exec("PRAGMA user_version") && sq.first();
+            const int scVer = readable ? sq.value(0).toInt() : 0;
             if(scVer == 2)
             {
-                schedule.clear();
+                bool damaged = false;
                 sq.exec("SELECT id, stype, name FROM schedule ORDER BY sorder");
                 QSqlQuery sqsc = sq;
                 while(sq.next())
@@ -2642,79 +2669,88 @@ void SoftProjector::openSchedule()
                     if(stype == "bible")
                     {
                         BibleHistory bib;
-                        openScheduleItem(sqsc,scid,bib);
+                        damaged |= !openScheduleItem(sqsc,scid,bib);
                         Schedule sc(bib);
                         sc.name = name;
                         sc.scid = scid;
-                        schedule.append(sc);
+                        items.append(sc);
                     }
                     else if(stype == "song")
                     {
                         Song song;
-                        openScheduleItem(sqsc,scid,song);
+                        damaged |= !openScheduleItem(sqsc,scid,song);
                         Schedule sc(song);
                         sc.name = name;
                         sc.scid = scid;
-                        schedule.append(sc);
+                        items.append(sc);
                     }
                     else if(stype == "slideshow")
                     {
                         SlideShow ss;
-                        openScheduleItem(sqsc,scid,ss);
+                        damaged |= !openScheduleItem(sqsc,scid,ss);
                         Schedule sc(ss);
                         sc.name = name;
                         sc.scid = scid;
-                        schedule.append(sc);
+                        items.append(sc);
                     }
                     else if(stype == "media")
                     {
                         VideoInfo vi;
-                        openScheduleItem(sqsc,scid,vi);
+                        damaged |= !openScheduleItem(sqsc,scid,vi);
                         Schedule sc(vi);
                         sc.name = name;
                         sc.scid = scid;
-                        schedule.append(sc);
+                        items.append(sc);
                     }
                     else if(stype == "announce")
                     {
                         Announcement announce;
-                        openScheduleItem(sqsc,scid,announce);
+                        damaged |= !openScheduleItem(sqsc,scid,announce);
                         Schedule sc(announce);
                         sc.name = name;
                         sc.scid = scid;
-                        schedule.append(sc);
+                        items.append(sc);
                     }
                 }
-                reloadShceduleList();
+                opened = !damaged && !sq.lastError().isValid();
             }
-            else
+            else if(readable)
             {
-                QMessageBox mb(this);
-                mb.setText(tr("The schedule file you are trying to open is of uncompatible version.\n"
-                              "Compatible version: 2\n"
-                              "This schedule file version: ") + QString::number(scVer));
-                mb.setIcon(QMessageBox::Information);
-                mb.setStandardButtons(QMessageBox::Ok);
-                mb.exec();
-                schedule_file_path.clear();
-                updateWindowText();
+                message = tr("The schedule file you are trying to open is of uncompatible version.\n"
+                             "Compatible version: 2\n"
+                             "This schedule file version: ") + QString::number(scVer);
             }
         }
     }
     QSqlDatabase::removeDatabase("spsc");
     progress.close();
+
+    if(opened)
+    {
+        schedule = items;
+        schedule_file_path = path;
+        reloadShceduleList();
+        is_schedule_saved = true;
+        updateWindowText();
+    }
+    else
+    {
+        QMessageBox::warning(this,"SoftProjector",message);
+    }
 }
 
-void SoftProjector::openScheduleItem(QSqlQuery &q, const int scid, BibleHistory &b)
+// Reads the details of a schedule item. Returns false when the file is damaged.
+bool SoftProjector::openScheduleItem(QSqlQuery &q, const int scid, BibleHistory &b)
 {
     q.exec("SELECT verseIds, caption, captionLong FROM bible WHERE scid = " + QString::number(scid));
     q.first();
     b.verseIds = q.value(0).toString();
     b.caption = q.value(1).toString();
     b.captionLong = q.value(2).toString();
+    return !q.lastError().isValid();
 }
 
-void SoftProjector::openScheduleItem(QSqlQuery &q, const int scid, Song &s)
+bool SoftProjector::openScheduleItem(QSqlQuery &q, const int scid, Song &s)
 {
     q.exec("SELECT * FROM song WHERE scid = " + QString::number(scid));
     q.first();
@@ -2742,15 +2778,17 @@ void SoftProjector::openScheduleItem(QSqlQuery &q, const int scid, Song &s)
     s.useBackground = r.field("useBack").value().toBool();
     s.background.loadFromData(r.field("backImage").value().toByteArray());
     s.backgroundName = r.field("backName").value().toString();
+    return !q.lastError().isValid();
 }
 
-void SoftProjector::openScheduleItem(QSqlQuery &q, const int scid, SlideShow &s)
+bool SoftProjector::openScheduleItem(QSqlQuery &q, const int scid, SlideShow &s)
 {
     q.exec("SELECT ssid, name, info FROM slideshow WHERE scid = " + QString::number(scid));
     q.first();
     s.slideShowId = q.value(0).toInt();
     s.name = q.value(1).toString();
     s.info = q.value(2).toString();
+    const bool read = !q.lastError().isValid(); // the next query clears it
 
     q.exec("SELECT sid, name, path, porder, image, imageSmall, imagePreview FROM slides WHERE scid = " + QString::number(scid));
     while(q.next())
@@ -2765,18 +2803,20 @@ void SoftProjector::openScheduleItem(QSqlQuery &q, const int scid, SlideShow &s)
         si.imagePreview.loadFromData(q.value(6).toByteArray());
         s.slides.append(si);
     }
+    return read && !q.lastError().isValid();
 }
 
-void SoftProjector::openScheduleItem(QSqlQuery &q, const int scid, VideoInfo &v)
+bool SoftProjector::openScheduleItem(QSqlQuery &q, const int scid, VideoInfo &v)
 {
     q.exec("SELECT name, path, aRatio FROM media WHERE scid = " + QString::number(scid));
     q.first();
     v.fileName = q.value(0).toString();
     v.filePath = q.value(1).toString();
     v.aspectRatio = q.value(2).toInt();
+    return !q.lastError().isValid();
 }
 
-void SoftProjector::openScheduleItem(QSqlQuery &q, const int scid, Announcement &a)
+bool SoftProjector::openScheduleItem(QSqlQuery &q, const int scid, Announcement &a)
 {
     q.exec("SELECT aId, title, aText, usePrivate, useAuto, loop, slideTimer, font, color, useBack, "
            "backImage, backPath, alignV, alignH FROM announce WHERE scid = " + QString::number(scid));
@@ -2795,4 +2835,5 @@ void SoftProjector::openScheduleItem(QSqlQuery &q, const int scid, Announcement 
     a.backgroundPath = q.value(11).toString();
     a.alignmentV = q.value(12).toInt();
     a.alignmentH = q.value(13).toInt();
+    return !q.lastError().isValid();
 }
