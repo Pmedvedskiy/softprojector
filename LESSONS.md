@@ -99,3 +99,8 @@
 **Rule:** Keep the black fill in `ProjectorDisplayScreen::eventFilter` and the black palette; `QQuickView::setColor` alone does not stop the flash.
 **Why:** Measured on a Windows runner by reading the middle pixel every millisecond: the rc7 window was white for about 130 ms at 10 of 10 first openings with OpenGL and 4 of 10 with Direct3D, the filled one at 0 of 20.
 **How to apply:** Any new window with a graphics surface that people in the room can see. Measure again after a Qt update: `tests/displayborder` draws in software and cannot show this flash.
+
+## 2026-12-25 - Enter in a box is `returnPressed`, never a shortcut on a button
+**Rule:** Connect `returnPressed` of the box that Enter belongs to; do not give a button the shortcut "Return" in a `.ui` file. Before trusting a report about a key, press it in `tests/app` with the window active, in Return, keypad Enter and with the shortcut's delay (`animateClick`, 100 ms) in mind.
+**Why:** The Search buttons of the Bible and Songs tabs had that shortcut. It took the main Enter key from the whole window, the live panel too, but not the Enter of the number pad. Its text is also translated ("Zurück", "Вернуться"), which is no key, so in other languages Enter fell through to the main window and moved the live slide. The check of 2026-12-22 saw only that second half.
+**How to apply:** Any new key in this program. The other shortcuts in the `.ui` files are translatable too (German has "Löschen" for Del and "Ctrl-O"): mark a new one `notr="true"`.
