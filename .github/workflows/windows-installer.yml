@@ -104,7 +104,11 @@ jobs:
         shell: cmd
         run: |
           if not exist src\win32_build\bin\translations mkdir src\win32_build\bin\translations
-          copy /Y src\translations\softpro_*.qm src\win32_build\bin\translations\
+          rem Build the .qm files from the .ts files: the .qm files in the
+          rem repository are older and lack the newer messages.
+          for %%f in (src\translations\softpro_*.ts) do (
+            lrelease "%%f" -qm "src\win32_build\bin\translations\%%~nf.qm" || exit /b 1
+          )
 
       - name: List packaged files
         # Full manifest with sizes, so a change in installer size can be

@@ -105,10 +105,7 @@ void GeneralSettingWidget::loadSettings()
     ui->comboBoxDisplayScreen_4->addItems(monitors);
 
     // Set primary display screen
-    if(mySettings.displayScreen<0 || mySettings.displayScreen>=screen_count)
-        ui->comboBoxDisplayScreen->setCurrentIndex(0);
-    else
-        ui->comboBoxDisplayScreen->setCurrentIndex(mySettings.displayScreen);
+    ui->comboBoxDisplayScreen->setCurrentIndex(mySettings.availableDisplayScreen(screen_count));
 
     // Set secondary display screen
     if(mySettings.displayScreen2<-1 || mySettings.displayScreen2>=screen_count)
@@ -152,6 +149,7 @@ void GeneralSettingWidget::loadSettings()
         ui->comboBoxDisplayScreen_4->setToolTip("Display unavailable");
     }
     updateSecondaryDisplayScreen();
+    loadedScreens = shownScreens();
 
     // Set Display Controls
     if(screen_count>1)
@@ -190,6 +188,15 @@ void GeneralSettingWidget::loadThemes()
     ui->comboBoxTheme->addItems(themes);
 }
 
+QList<int> GeneralSettingWidget::shownScreens() const
+{
+    // The screen numbers in the four boxes, -1 for none
+    return {ui->comboBoxDisplayScreen->currentIndex(),
+            int(monitors.indexOf(ui->comboBoxDisplayScreen_2->currentText())),
+            int(monitors.indexOf(ui->comboBoxDisplayScreen_3->currentText())),
+            int(monitors.indexOf(ui->comboBoxDisplayScreen_4->currentText()))};
+}
+
 GeneralSettings GeneralSettingWidget::getSettings()
 {
     mySettings.displayIsOnTop = ui->checkBoxDisplayOnTop->isChecked();
@@ -202,10 +209,18 @@ GeneralSettings GeneralSettingWidget::getSettings()
     else
         mySettings.currentThemeId = 0;
 
-    mySettings.displayScreen = ui->comboBoxDisplayScreen->currentIndex();
-    mySettings.displayScreen2 = monitors.indexOf(ui->comboBoxDisplayScreen_2->currentText());    
-    mySettings.displayScreen3 = monitors.indexOf(ui->comboBoxDisplayScreen_3->currentText());
-    mySettings.displayScreen4 = monitors.indexOf(ui->comboBoxDisplayScreen_4->currentText());
+    // Without a pick the saved screens stay as they are. After one the boxes
+    // count, but a saved screen that is off now cannot be in them: it stays
+    // until its own box is changed, so the display is back there with the screen.
+    const QList<int> screens = shownScreens();
+    int *saved[] = {&mySettings.displayScreen, &mySettings.displayScreen2,
+                    &mySettings.displayScreen3, &mySettings.displayScreen4};
+    for(int i(0); i<screens.count() && screens != loadedScreens; ++i)
+    {
+        if(screens.at(i) != loadedScreens.at(i) || *saved[i] < monitors.count())
+            *saved[i] = screens.at(i);
+    }
+    loadedScreens = screens;
 
     mySettings.displayControls.buttonSize = ui->comboBoxIconSize->currentIndex();
     mySettings.displayControls.alignmentV = ui->comboBoxControlsAlignV->currentIndex();

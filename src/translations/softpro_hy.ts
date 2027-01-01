@@ -2912,6 +2912,24 @@ Please try again with different file name.</source>
         <source>&amp;Add Media Files...</source>
         <translation>&amp;Ավելացնել մեդիա ֆայլեր...</translation>
     </message>
+    <message>
+        <source>The schedule could not be saved.
+Please try again, or use a different file name or folder.</source>
+        <translation>Ծրագիրը հնարավոր չեղավ պահպանել։
+Փորձեք նորից կամ ընտրեք այլ անուն կամ պանակ։</translation>
+    </message>
+    <message>
+        <source>The schedule could not be opened.
+The file may be damaged, or it is not a schedule.</source>
+        <translation>Ծրագիրը հնարավոր չեղավ բացել։
+Հնարավոր է՝ ֆայլը վնասված է կամ ծրագիր չէ։</translation>
+    </message>
+    <message>
+        <source>%1 already exists.
+Do you want to replace it?</source>
+        <translation>%1 արդեն գոյություն ունի։
+Փոխարինե՞լ այն։</translation>
+    </message>
 </context>
 <context>
     <name>AboutDialog</name>

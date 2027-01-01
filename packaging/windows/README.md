@@ -37,7 +37,7 @@ nmake
 cd ..
 windeployqt --release --compiler-runtime --qmldir src\qml src\win32_build\bin\SoftProjector.exe
 mkdir src\win32_build\bin\translations
-copy src\translations\softpro_*.qm src\win32_build\bin\translations\
+for %f in (src\translations\softpro_*.ts) do lrelease "%f" -qm "src\win32_build\bin\translations\%~nf.qm"
 "%ProgramFiles(x86)%\Inno Setup 6\ISCC.exe" /DAppVersion=2.2.1 packaging\windows\softprojector.iss
 ```
 
